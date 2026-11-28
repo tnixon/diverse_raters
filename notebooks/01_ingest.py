@@ -107,3 +107,123 @@ with mlflow.start_run(run_name="data_profile") as run:
 
 print(profile)
 print("run_id:", run.info.run_id)
+
+# COMMAND ----------
+
+import matplotlib.pyplot as plt
+import pandas as pd
+
+
+def as_series(x):
+    """Coerce profiler output (Series or single-column DataFrame) to a Series."""
+    if isinstance(x, pd.DataFrame):
+        x = x.iloc[:, 0]
+    return pd.Series(x)
+
+
+report_parts = []
+
+# -----------------------------------------------------------------------------
+# 1. Bronze table row counts
+# -----------------------------------------------------------------------------
+try:
+    counts = pd.Series(bronze_counts).sort_values(ascending=False)
+    fig, ax = plt.subplots(figsize=(8, 3.5))
+    ax.bar(counts.index.astype(str), counts.values)
+    ax.set_ylabel("rows")
+    ax.set_title("Bronze table row counts")
+    ax.tick_params(axis="x", rotation=30, ha="right")
+    for i, v in enumerate(counts.values):
+        ax.text(i, v, f"{v:,.0f}", ha="center", va="bottom", fontsize=8)
+    plt.tight_layout()
+    display(fig)
+    plt.close(fig)
+    report_parts.append("Bronze row counts:\n" + counts.to_string())
+except Exception as e:
+    print(f"Skipping bronze row-count chart: {e}")
+
+# -----------------------------------------------------------------------------
+# 2. Annotations per annotator (worker volume)
+# -----------------------------------------------------------------------------
+try:
+    worker_counts = as_series(labels_per_worker).sort_values(ascending=False)
+    display(worker_counts.describe().to_frame("annotations_per_worker"))
+
+    fig, ax = plt.subplots(figsize=(8, 3.5))
+    ax.hist(worker_counts, bins=50, log=True)
+    ax.set_xlabel("annotations per annotator")
+    ax.set_ylabel("number of annotators (log)")
+    ax.set_title("Annotator volume distribution (log y)")
+    plt.tight_layout()
+    display(fig)
+    plt.close(fig)
+
+    head = worker_counts.head(10)
+    print("Top 10 most active annotators:")
+    display(head.to_frame("annotations"))
+    report_parts.append(
+        "Worker volume percentiles:\n"
+        + worker_counts.quantile([0.25, 0.5, 0.75, 0.9, 0.99]).to_string()
+    )
+except Exception as e:
+    print(f"Skipping worker-volume charts: {e}")
+
+# -----------------------------------------------------------------------------
+# 3. Held-out label share vs candidate held-out annotator fraction
+# -----------------------------------------------------------------------------
+try:
+    heldout = pd.Series(profile["heldout_if_fraction"]).sort_index()
+    fig, ax = plt.subplots(figsize=(7, 3.5))
+    ax.plot(heldout.index, heldout.values, marker="o")
+    ax.set_xlabel("held-out annotator fraction")
+    ax.set_ylabel("share of labels held out")
+    ax.set_title("Label share removed per held-out annotator fraction")
+    ax.grid(alpha=0.3)
+    plt.tight_layout()
+    display(fig)
+    plt.close(fig)
+    report_parts.append("Held-out label share by fraction:\n" + heldout.to_string())
+except Exception as e:
+    print(f"Skipping held-out share chart: {e}")
+
+# -----------------------------------------------------------------------------
+# 4. Duplicate / repeated text across annotations
+# -----------------------------------------------------------------------------
+try:
+    dup_counts = as_series(texts_by_id_count)
+    repeated = dup_counts[dup_counts > 1]
+
+    fig, ax = plt.subplots(figsize=(8, 3.5))
+    vc = dup_counts.value_counts().sort_index()
+    ax.bar(vc.index.astype(str), vc.values)
+    ax.set_xlabel("number of annotation rows sharing the same text")
+    ax.set_ylabel("number of texts")
+    ax.set_yscale("log")
+    ax.set_title("Duplicate text multiplicity (log y)")
+    plt.tight_layout()
+    display(fig)
+    plt.close(fig)
+
+    summary = pd.Series(
+        {
+            "total_texts": len(dup_counts),
+            "texts_with_duplicates": len(repeated),
+            "pct_texts_with_duplicates": 100 * len(repeated) / max(len(dup_counts), 1),
+            "rows_in_repeated_texts": int(repeated.sum()),
+            "max_rows_for_one_text": int(dup_counts.max()),
+        }
+    )
+    display(summary.to_frame("value"))
+
+    print("Top 10 most duplicated texts (annotation rows per text):")
+    display(dup_counts.sort_values(ascending=False).head(10).to_frame("rows"))
+    report_parts.append("Duplicate text summary:\n" + summary.to_string())
+except Exception as e:
+    print(f"Skipping duplicate-text charts: {e}")
+
+# -----------------------------------------------------------------------------
+# Plain-text report of everything logged to the data_profile run
+# -----------------------------------------------------------------------------
+print("\n" + "=" * 60 + "\nProfiling report\n" + "=" * 60)
+for part in report_parts:
+    print("\n" + part + "\n")
