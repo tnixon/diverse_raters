@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # 02 Splits
 # MAGIC Carves out the up-front splits, builds the curated tables, picks the search source
@@ -57,14 +61,25 @@ print(describe_results({**split_results, **curated_results}))
 
 # COMMAND ----------
 
+import subprocess
+
 import mlflow
 
 from dre.data.download import sha256_file, volume_files
-from dre.data.registration import log_datasets, require_git_commit
+from dre.data.registration import GIT_COMMIT_TAG, log_datasets, require_git_commit
 
 fraction, minimum_labels = config.require_heldout_rule()
 
+# MLflow does not resolve the Git folder commit on this compute; record it explicitly.
+git_commit = subprocess.run(
+    ["git", "-C", str(Path.cwd().parent), "rev-parse", "HEAD"],
+    capture_output=True,
+    text=True,
+    check=True,
+).stdout.strip()
+
 with mlflow.start_run(run_name="data_prep") as run:
+    mlflow.set_tag(GIT_COMMIT_TAG, git_commit)
     mlflow.log_params(
         {
             "seed": config.seed,
