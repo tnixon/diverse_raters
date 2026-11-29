@@ -37,7 +37,7 @@ The agent runs in a sandbox. Its tools and actions are limited by design, so a b
 - Held-out sets are carved out before any partitioning and never leak into training.
 - Every condition gets an equal training budget (rounds, rewrites per source comment, source comments).
 - Every candidate is scored by every rater.
-- `PREDICTIONS.md` is frozen after the first ensemble run.
+- `PREDICTIONS.md` is frozen after the first real ensemble run. Smoke runs are exempt.
 - Trusted-score sources (held-out annotators, LLM judge, human sample) are reported separately, never merged.
 
 ## Rules

@@ -21,7 +21,7 @@ Each round, the source comments are shuffled and dealt evenly across the possibl
 |---|-----------------|
 | 1 | Single rater |
 | 2 | Single rater plus independent noise |
-| 3 | Random-partition raters, m of n sampled per source comment (3 of 5 by default) |
+| 3 | Random-partition raters, an m-of-n subset dealt to each source comment (3 of 5 by default) |
 | 4a | Cluster-partition raters |
 | 4b | Annotator-partition raters |
 | 5 | Raters on different base models; m of n sampled, mean minus a disagreement penalty |

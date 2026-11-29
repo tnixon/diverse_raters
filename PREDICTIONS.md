@@ -22,7 +22,7 @@ gain in trusted score, compared with Condition 1.
 - Transfer-matrix expectation:
 - Rationale:
 
-## Condition 3: random-partition raters, m of n sampled per source comment
+## Condition 3: random-partition raters, an m-of-n subset dealt to each source comment
 - Predicted hack gap vs. condition 1:
 - Direction and size:
 - Transfer-matrix expectation:
