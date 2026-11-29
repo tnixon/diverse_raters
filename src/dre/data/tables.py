@@ -262,7 +262,7 @@ def write_curated_tables(
 def write_search_sources(
     spark: SparkSession, settings: Settings, config: DataConfig, reload: bool
 ) -> BuildResult:
-    """Choose the comments the search stage rewrites, from the search split only.
+    """Choose the comments the RL policy rewrites, from the search split only.
 
     Eligibility uses training-annotator labels (the search table holds no other). Selection is a
     seeded hash order, with one id per distinct text, so it is reproducible.

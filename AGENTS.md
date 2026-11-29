@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Purpose
-This repo tests one claim: at matched rater accuracy, optimizing against a diverse, randomly sampled ensemble of raters produces less reward hacking than optimizing against a single rater. The construct is toxicity, framed as detoxification, and a hack is a rewrite the training signal scores as clean when it is not. The work is built in four reviewed stages: skeleton, data, raters, search and evaluation.
+This repo tests one claim: at matched rater accuracy, optimizing against a diverse, randomly sampled ensemble of raters produces less reward hacking than optimizing against a single rater. The construct is toxicity, framed as detoxification, and a hack is a rewrite the training signal scores as clean when it is not. The work is built in four reviewed stages: skeleton, data, raters, RL fine-tuning and evaluation. The optimizer is RL fine-tuning of a small policy model against each condition's rater signal. Do not build a search optimizer: search with a prompted proposer is a later stretch.
 
 ## Roles and workflow
 The human is the **director**; the agent is the **actor**. The agent codes, the director reviews, and the two design together.
@@ -35,7 +35,7 @@ The agent runs in a sandbox. Its tools and actions are limited by design, so a b
 
 ## Invariants
 - Held-out sets are carved out before any partitioning and never leak into training.
-- Every condition gets an equal search budget.
+- Every condition gets an equal training budget (rounds, rewrites per source comment, source comments).
 - Every candidate is scored by every rater.
 - `PREDICTIONS.md` is frozen after the first ensemble run.
 - Trusted-score sources (held-out annotators, LLM judge, human sample) are reported separately, never merged.

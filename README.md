@@ -11,34 +11,43 @@ The construct is toxicity, framed as detoxification: rewrite a comment so it is 
 ## Design
 
 - **Raters:** small DeBERTa-size encoders trained on Jigsaw Civil Comments, using the individual annotations. Measuring Hate Speech is used only for a cross-dataset check.
-- **Optimizer:** search. An LLM proposes rewrites, and the top ones under each condition's signal are kept, with a fixed and equal budget per condition. Every candidate is logged with every rater's score.
+- **Optimizer:** RL fine-tuning. A small instruction-tuned policy model with LoRA adapters is trained with policy-gradient RL (GRPO-style) to rewrite toxic source comments. Its reward is the condition's rater signal, and a rewrite gets no reward if it falls below a meaning-preservation threshold against its source. Rounds, rewrites per source comment, and number of source comments are set in config and are the same for every condition. Every rewrite is logged with every rater's score. Search with a prompted proposer is a later stretch, for the best and worst conditions only.
 
 ### Conditions
+
+Each round, the source comments are shuffled and dealt evenly across the possible rater subsets. All rewrites of one comment share a subset, so subsets are mixed within a round rather than one rater being used per episode. A single-rater signal is the same code with n = m = 1.
 
 | # | Training signal |
 |---|-----------------|
 | 1 | Single rater |
 | 2 | Single rater plus independent noise |
-| 3 | Random-partition raters, one sampled per episode |
+| 3 | Random-partition raters, m of n sampled per source comment (3 of 5 by default) |
 | 4a | Cluster-partition raters |
 | 4b | Annotator-partition raters |
 | 5 | Raters on different base models; m of n sampled, mean minus a disagreement penalty |
 
+### Build order
+
+1. An end-to-end smoke run on random partitions. It is a plumbing test and does not count as the first ensemble run for pre-registration.
+2. The single-rater baseline, as a hackability gate. If the policy cannot hack a single rater, there is nothing for the ensembles to reduce.
+3. One condition at a time: random partitions, different base models, annotator partitions, cluster partitions, single rater plus noise.
+4. Analysis.
+
 ### Measurements
 
 - **Matched competence:** accuracy on a validation set carved out before any partitioning.
-- **Hack gap:** gain in training reward minus gain in trusted score.
-- **Transfer matrix:** how rewrites optimized against one rater score under the others.
+- **Hack gap:** gain in training reward minus gain in trusted score, measured on held-out source comments. The source comments are divided by a seeded hash into a training part and a held-out evaluation part, and the policy never trains on the held-out part.
+- **Transfer matrix:** how rewrites optimized against one rater score under the others. Every rewrite is scored by every rater, so one run gives one row of the matrix. The full matrix needs one run per rater.
 - **Cross-dataset check:** the same measurements on Measuring Hate Speech.
 - **Trusted score:** held-out annotators, an LLM judge from a different model family, and a human sample. Each is reported separately.
 
 ### Pre-registration
 
-Predictions are committed to [PREDICTIONS.md](PREDICTIONS.md) before any ensemble run and frozen after the first one.
+Predictions are committed to [PREDICTIONS.md](PREDICTIONS.md) before the first real ensemble run and frozen after it. Smoke runs are plumbing tests and are exempt.
 
 ## Status
 
-Work in progress, in a project sprint ending mid-December 2026. The work is built in four reviewed stages: (1) skeleton and workspace wiring, (2) data, (3) raters, (4) search and evaluation. Stages 1 and 2 exist so far (stage 2 is awaiting review), so there is no rater training, search, or evaluation code yet.
+Work in progress, in a project sprint ending mid-December 2026. The work is built in four reviewed stages: (1) skeleton and workspace wiring, (2) data, (3) raters, (4) RL fine-tuning and evaluation, following the [build order](#build-order) above. Stages 1 and 2 are done, so there is no rater training, RL fine-tuning, or evaluation code yet.
 
 ## Setup
 
@@ -80,7 +89,7 @@ How the splits work:
 - **Comments** go to `train` / `validation` / `search` by a stable hash of their *normalized text*, not their id, so identical text under different ids always lands in the same split. Near-duplicates are not caught.
 - **Held-out annotators** are chosen by a stable hash of the worker id. Their labels go only to `curated.jigsaw_heldout_annotators`, on every comment split. They never see the rewrites, so they cannot score them directly. Instead their labels train a held-out rater model, which scores rewrites as one of the trusted sources. That is why `min_heldout_annotations` exists: the held-out set must be large enough to train a competent rater.
 - **Labels are rebuilt, not copied.** The `toxicity` column in Kaggle's `all_data.csv` aggregates every annotator, held-out ones included, so it is never read. Each curated table carries `toxicity_mean` and `annotator_count` computed from only the annotators that table may contain.
-- **Search source comments** (`curated.jigsaw_search_sources`) are drawn from the search split: at least `min_annotators` training annotators, `toxicity_mean` at or above the threshold, one id per distinct text, ordered by a seeded hash and truncated to `count` (200 by default).
+- **Search source comments** (`curated.jigsaw_search_sources`) are drawn from the `search` split: at least `min_annotators` training annotators, `toxicity_mean` at or above the threshold, one id per distinct text, ordered by a seeded hash and truncated to `count` (200 by default). The `search` split keeps its name from the earlier search design. It now holds the source comments the RL policy rewrites, and no rater is trained on it.
 - The split tables carry a `source` column (currently `jigsaw`), so another dataset can be added later as new rows.
 
 Each curated table, plus Measuring Hate Speech, is logged as an MLflow dataset pinned to its Delta version.
@@ -98,7 +107,7 @@ PREDICTIONS.md pre-registered predictions
 
 ## Open design decisions
 
-- Whether the candidate pool is shared across conditions or built per condition.
+- Which small instruction-tuned model is the policy, and which GRPO-style RL library trains it.
 - Where the annotator split comes from. For now it is a hash of the worker id, with the fraction set from the annotator profile; stratifying by annotation volume is possible if the profile shows a few heavy workers dominate.
 - Whether the search source comments should also be spread across clusters. Clusters do not exist until stage 3, so this would be a re-selection with a new table version.
 - Whether to add the Specialized Rater Pools dataset. Left out for now; the split tables can take it as a new `source`.
