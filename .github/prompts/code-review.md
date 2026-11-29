@@ -61,7 +61,7 @@ CI does not prove behavior that needs Spark or Databricks. `pyspark` is not inst
 - **Labels are rebuilt, not copied** (`README.md`, "How the splits work"). Kaggle's `toxicity` aggregate includes held-out annotators and is never read. `FORBIDDEN_PRECOMPUTED_COLUMNS` and `check_no_leakage` in `src/dre/data/tables.py` stay in force and cover any new curated table.
 - **Equal budget, full scoring, separate trust** (`AGENTS.md:39-43`). Every condition gets the same rounds, rewrites per source comment and source comments. Every candidate is scored by every rater. Held-out annotators, the LLM judge and the human sample are reported separately. A trusted scorer must never feed a training reward, because a hack is defined as a gap between the training signal and the trusted score.
 - **`PREDICTIONS.md` is frozen** (`AGENTS.md:41`) once its Status reads FROZEN. Edits after that are a P0.
-- **Reruns are cheap and safe** (`AGENTS.md:53`). Builds go through `should_build` in `src/dre/reload.py` and downloads through `ensure_file` in `src/dre/data/download.py`, with `reload: bool` passed explicitly. They are not re-implemented.
+- **Reruns are cheap and safe** (`AGENTS.md:53`). Builds go through `should_build` in `src/dre/reload.py` and downloads through `ensure_file` in `src/dre/data/download.py`, with `reload: bool` passed explicitly. They are not re-implemented. The one exception is the pinned base-model download for raters, which is fetched once and has no `reload`; it must still go through `ensure_file` so it is staged and moved into place.
 - **Runs are reproducible** (`AGENTS.md:47`). Each run logs its config, git commit (`require_git_commit`) and dataset versions (`log_dataset`) in `src/dre/data/registration.py`.
 - **Repository hygiene** (`AGENTS.md:46-52`). No data, keys or workspace URLs. Names, seeds and paths come from `Settings` or `conf/`. Library code lives in `src/dre/`; notebooks stay thin. One stage or plan step per pull request. Tests use no network, no Databricks and no paid API.
 - **Focused changes and clean code** (`AGENTS.md:55-68`). An unrelated refactor is a finding. Cite a clean-code principle only for a meaningful violation, never as a style nit.
@@ -78,6 +78,13 @@ Apply a section only when the change touches its paths. Name the sections you ap
 
 **`src/dre/` (outside `data/`)**
 - Computation is pure and testable without Databricks. Public functions are type-annotated. Invalid input raises a clear error; nothing returns a silent fallback.
+
+**`src/dre/raters/`**
+- Training rows come only from the `train` split, whatever the table, including `jigsaw_heldout_annotators`. Held-out annotators' labels never reach a rater that is not the trusted one, and nothing wires the trusted rater into a training reward.
+- Selection uses `hash_unit` with the config's salt, `orderBy` before any limit, and ties broken by `id`, and rows reach the Trainer in a deterministic order. Unordered `toPandas()` output feeding a seeded Trainer is a finding.
+- Every rater is measured with `conf/rater_evaluation.yaml`, and each metric matches its definition in `README.md`.
+- Each run logs the config files, git commit, base model repo and pinned revision (a commit SHA, never a branch), and input dataset versions, and registers `rater_<condition>_<i>`.
+- Spark stays in `src/dre/raters/tables.py` and collects only the selected rows. `selection.py`, `metrics.py` and `training.py` do not import Spark.
 
 **`notebooks/`**
 - A notebook only wires widgets, settings and library calls. The `reload` widget becomes an explicit `reload: bool`. The MLflow run logs parameters, the config file as an artifact, the git commit and the dataset versions.
@@ -111,6 +118,7 @@ Apply a section only when the change touches its paths. Name the sections you ap
 When one side changes in the diff, check the other side in the repository. Report a pair left out of step.
 
 - `conf/*.yaml` keys ↔ the pydantic models in `src/dre/data/config.py` ↔ the `README.md` description of them.
+- `conf/raters/*.yaml` and `conf/rater_evaluation.yaml` keys ↔ the pydantic models in `src/dre/raters/config.py` ↔ the `README.md` Raters section.
 - The table-name constants in `src/dre/data/__init__.py` ↔ `registered_datasets` and `partition_dataset` in `src/dre/data/registration.py` ↔ `check_no_leakage` in `src/dre/data/tables.py` ↔ the `README.md` Data section.
 - The schema, volume and experiment names in `src/dre/settings.py` ↔ `notebooks/00_setup.py` ↔ the `README.md` Setup section.
 - The notebook numbers and their order ↔ the steps in the `README.md` Data section.

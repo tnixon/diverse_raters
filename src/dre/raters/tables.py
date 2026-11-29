@@ -1,55 +1,75 @@
-"""Spark edge: read the per-comment rows that selection and validation work on."""
+"""Spark edge: choose each rater's training comments in Spark and collect only those rows."""
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pandas as pd
+from pyspark.sql import Window
 from pyspark.sql import functions as F
+from pyspark.sql.types import DoubleType
 
 from dre.data import COMMENT_PARTITIONS, JIGSAW_VALIDATION, SOURCE_JIGSAW
+from dre.data.splits import hash_unit
+from dre.data.tables import map_udf
 from dre.raters.config import RaterConfig
+from dre.raters.selection import SINGLE_RATER_GROUP, TRAIN_SPLIT
 from dre.settings import Settings
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
 
 
-def _comment_rows(spark: SparkSession, settings: Settings, table: str) -> DataFrame:
-    """One row per comment of a curated table, which holds one row per annotation."""
-    return (
-        spark.table(settings.table_fqn(settings.schemas.curated, table))
-        .select("id", "text_key", "split", "toxicity_mean")
+def _train_comments(spark: SparkSession, settings: Settings, config: RaterConfig) -> DataFrame:
+    """One row per train-split comment of the config's table, tagged with its rater group.
+
+    The curated tables hold one row per annotation, so the columns are made distinct first. For
+    a partition config only the selected partitions' comments remain, and a comment's group is its
+    partition id; otherwise everything is one group.
+    """
+    comments = (
+        spark.table(settings.table_fqn(settings.schemas.curated, config.table))
+        .select("id", "text_key", "split", "comment_text", "toxicity_mean")
         .distinct()
+        .filter(F.col("split") == TRAIN_SPLIT)
     )
+    if config.partitions is None:
+        return comments.withColumn("rater_group", F.lit(SINGLE_RATER_GROUP))
+    partitions = (
+        spark.table(settings.table_fqn(settings.schemas.curated, COMMENT_PARTITIONS))
+        .filter(
+            (F.col("source") == SOURCE_JIGSAW)
+            & (F.col("scheme") == config.partitions.scheme)
+            & F.col("partition_id").isin(config.partitions.ids)
+        )
+        .select("id", F.col("partition_id").alias("rater_group"))
+    )
+    return comments.join(partitions, "id")
 
 
-def collect_comment_keys(
+def collect_training_comments(
     spark: SparkSession, settings: Settings, config: RaterConfig
 ) -> pd.DataFrame:
-    """Per-comment keys and labels, without text, for the config's table and partition scheme."""
-    comments = _comment_rows(spark, settings, config.table)
-    if config.partitions is not None:
-        partitions = spark.table(
-            settings.table_fqn(settings.schemas.curated, COMMENT_PARTITIONS)
-        ).filter((F.col("source") == SOURCE_JIGSAW) & (F.col("scheme") == config.partitions.scheme))
-        comments = comments.join(partitions.select("id", "partition_id"), "id", "left")
-    return comments.toPandas()
+    """Every rater's training rows for a config, in one query, subsampled in Spark.
 
-
-def collect_texts(
-    spark: SparkSession, settings: Settings, table: str, comment_ids: list[int]
-) -> pd.Series:
-    """Comment text by id, for the given ids only."""
-    wanted = spark.createDataFrame([(comment_id,) for comment_id in comment_ids], "id long")
-    texts = (
-        spark.table(settings.table_fqn(settings.schemas.curated, table))
-        .select("id", "comment_text")
-        .distinct()
-        .join(wanted, "id")
-        .toPandas()
+    Rows are ranked within each rater group by the seeded hash of ``text_key`` (``id`` breaks ties)
+    and cut to ``subsample``, so only the selected rows, text included, reach the driver.
+    """
+    hash_of = map_udf(partial(hash_unit, salt=config.subsample_salt), DoubleType())
+    ranked = _train_comments(spark, settings, config).withColumn(
+        "selection_hash", hash_of("text_key")
     )
-    return texts.set_index("id")["comment_text"]
+    if config.subsample is not None:
+        by_hash = Window.partitionBy("rater_group").orderBy("selection_hash", "id")
+        ranked = (
+            ranked.withColumn("rank", F.row_number().over(by_hash))
+            .filter(F.col("rank") <= config.subsample)
+            .drop("rank")
+        )
+    return ranked.select(
+        "id", "split", "rater_group", "selection_hash", "comment_text", "toxicity_mean"
+    ).toPandas()
 
 
 def collect_validation(spark: SparkSession, settings: Settings) -> pd.DataFrame:

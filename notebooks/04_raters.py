@@ -47,21 +47,20 @@ if config.partitions is not None:
 
 # COMMAND ----------
 
-from dre.raters.tables import collect_comment_keys, collect_validation
+from dre.raters.tables import collect_training_comments, collect_validation
 from dre.raters.training import ensure_base_model
 
 base_model_directory = ensure_base_model(settings, config.base_model)
-comment_keys = collect_comment_keys(spark, settings, config)
+training_comments = collect_training_comments(spark, settings, config)
 validation = collect_validation(spark, settings)
-print(base_model_directory, len(comment_keys), len(validation))
+print(base_model_directory, len(training_comments), len(validation))
 
 # COMMAND ----------
 
 import tempfile
 
 from dre.raters.metrics import validation_metrics
-from dre.raters.selection import select_training_comments
-from dre.raters.tables import collect_texts
+from dre.raters.selection import rater_training_rows
 from dre.raters.tracking import log_rater_run
 from dre.raters.training import predict_scores, train_rater
 
@@ -70,13 +69,10 @@ config_paths = [config_path, evaluation_path] + (
 )
 
 for spec in config.raters(settings):
-    chosen = select_training_comments(
-        comment_keys, spec.partition_id, config.subsample, config.subsample_salt
-    )
-    texts = collect_texts(spark, settings, config.table, chosen["id"].tolist())
+    chosen = rater_training_rows(training_comments, spec.partition_id, config.subsample)
     with tempfile.TemporaryDirectory() as output_directory:
         model, tokenizer = train_rater(
-            texts=texts.loc[chosen["id"]].tolist(),
+            texts=chosen["comment_text"].tolist(),
             labels=chosen["toxicity_mean"].tolist(),
             base_model_directory=base_model_directory,
             training=config.training,

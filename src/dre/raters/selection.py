@@ -1,43 +1,46 @@
-"""Pure selection of the comments one rater trains on. No I/O, so it runs without Spark."""
+"""Pure checks and ordering for the comments one rater trains on. No I/O, so it runs without Spark.
+
+Spark picks the rows (``tables.collect_training_comments``); this module guards the result and
+puts it in a deterministic order, so a seeded run sees the same batches every time.
+"""
 
 from __future__ import annotations
 
 import pandas as pd
 
-from dre.data.splits import hash_unit
-
 TRAIN_SPLIT = "train"
-COMMENT_COLUMNS = {"id", "text_key", "split", "toxicity_mean"}
+SINGLE_RATER_GROUP = 0
+COLLECTED_COLUMNS = {
+    "id",
+    "split",
+    "rater_group",
+    "selection_hash",
+    "comment_text",
+    "toxicity_mean",
+}
 
 
-def select_training_comments(
-    comments: pd.DataFrame, partition_id: int | None, subsample: int | None, salt: str
+def rater_training_rows(
+    collected: pd.DataFrame, partition_id: int | None, subsample: int | None
 ) -> pd.DataFrame:
-    """Choose one rater's training comments from one row per comment.
+    """One rater's training rows, in seeded hash order.
 
-    ``comments`` has columns ``id, text_key, split, toxicity_mean`` and, when ``partition_id`` is
-    set, ``partition_id`` (null for a comment with no partition). Only the train split is ever
-    kept, whatever table the rows came from, so a rater cannot see validation or search comments.
-    A subsample is the first rows in seeded hash order of the normalized-text key.
+    ``collected`` holds the rows Spark chose for every rater of a config, labelled by
+    ``rater_group``: the partition id, or ``SINGLE_RATER_GROUP`` when the rater has no partition.
+    Only the train split is ever allowed, whatever table the rows came from, so a rater cannot see
+    validation or search comments. Ordering by ``selection_hash`` then ``id`` makes the row
+    sequence, and so the seeded Trainer's batches, identical on every run.
     """
-    missing = COMMENT_COLUMNS - set(comments.columns)
+    rater_group = SINGLE_RATER_GROUP if partition_id is None else partition_id
+    missing = COLLECTED_COLUMNS - set(collected.columns)
     if missing:
-        raise ValueError(f"comments is missing columns {sorted(missing)}")
+        raise ValueError(f"collected rows are missing columns {sorted(missing)}")
+    if (collected["split"] != TRAIN_SPLIT).any():
+        raise ValueError(f"collected rows include comments outside the {TRAIN_SPLIT} split")
 
-    selected = comments[comments["split"] == TRAIN_SPLIT]
-    if partition_id is not None:
-        if "partition_id" not in comments.columns:
-            raise ValueError("a partition rater needs a partition_id column")
-        if selected["partition_id"].isna().any():
-            raise ValueError("a train comment has no partition; rebuild the partitions")
-        selected = selected[selected["partition_id"] == partition_id]
-    if selected.empty:
-        raise ValueError("no training comments left after filtering")
-
-    if subsample is not None:
-        if len(selected) < subsample:
-            raise ValueError(f"only {len(selected)} comments available, fewer than {subsample}")
-        order = selected["text_key"].map(lambda key: hash_unit(key, salt))
-        selected = selected.assign(selection_hash=order).sort_values(["selection_hash", "id"])
-        selected = selected.head(subsample).drop(columns="selection_hash")
-    return selected.reset_index(drop=True)
+    rows = collected[collected["rater_group"] == rater_group]
+    if rows.empty:
+        raise ValueError(f"no training comments for rater group {rater_group}")
+    if subsample is not None and len(rows) < subsample:
+        raise ValueError(f"only {len(rows)} comments available, fewer than {subsample}")
+    return rows.sort_values(["selection_hash", "id"]).reset_index(drop=True)
