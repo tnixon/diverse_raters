@@ -1,0 +1,5 @@
+# Thresholds applied to every rater, so matched competence is measured one way.
+# label_threshold follows the Jigsaw curators: a comment is toxic when at least half of its
+# annotators said so (toxicity >= 0.5). clean_threshold is this project's own choice, mirroring it.
+label_threshold: 0.5
+clean_threshold: 0.5

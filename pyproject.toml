@@ -12,6 +12,16 @@ dependencies = [
     "pydantic",
     "kagglehub",
     "huggingface_hub",
+    "scikit-learn",
+]
+
+[project.optional-dependencies]
+# Rater training only. Databricks serverless GPU provides torch, so CI and local dev skip these.
+train = [
+    "torch",
+    "transformers",
+    "accelerate",
+    "sentencepiece",
 ]
 
 [dependency-groups]
@@ -54,7 +64,7 @@ warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
 # Databricks provides pyspark at runtime, so it is not a dependency; kagglehub ships no types.
-module = ["pyspark.*", "kagglehub.*"]
+module = ["pyspark.*", "kagglehub.*", "torch.*", "transformers.*", "sklearn.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

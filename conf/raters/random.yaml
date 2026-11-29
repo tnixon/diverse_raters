@@ -1,0 +1,19 @@
+# Five raters, one per random partition of the training comments (conf/partitions.yaml, k = 5).
+# TODO(pin): replace revision with the commit sha of microsoft/deberta-v3-small before the run.
+condition: random
+base_model:
+  repo_id: microsoft/deberta-v3-small
+  revision: PIN_BEFORE_RUN
+table: jigsaw_train
+partitions:
+  scheme: random
+  ids: [0, 1, 2, 3, 4]
+subsample: 20000
+seed: 20261129
+training:
+  epochs: 1
+  learning_rate: 2.0e-5
+  batch_size: 32
+  max_length: 256
+  weight_decay: 0.01
+  warmup_ratio: 0.1
