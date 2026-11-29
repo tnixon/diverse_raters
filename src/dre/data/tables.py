@@ -340,8 +340,8 @@ def write_partitions(
         rows = comments.join(assignments, "text_key").select(
             F.lit(SOURCE_JIGSAW).alias("source"),
             F.lit(config.scheme).alias("scheme"),
-            F.lit(config.seed).alias("seed"),
-            F.lit(config.k).alias("k"),
+            F.lit(config.seed).cast("long").alias("seed"),
+            F.lit(config.k).cast("int").alias("k"),
             "id",
             "text_key",
             "partition_id",
