@@ -42,5 +42,13 @@ def assign_split(key: str, salt: str, fractions: Mapping[str, float]) -> str:
     return next(reversed(fractions))
 
 
+def assign_partition(key: str, salt: str, k: int) -> int:
+    """Pick one of ``k`` equal-width partitions for ``key`` from its hash."""
+    if k < 1:
+        raise ValueError(f"k must be at least 1, got {k}")
+    # hash_unit divides by 2**64 in floating point, so the largest digests can round up to 1.0.
+    return min(int(hash_unit(key, salt) * k), k - 1)
+
+
 def is_heldout_annotator(worker_id: str, salt: str, fraction: float) -> bool:
     return hash_unit(worker_id, salt) < fraction

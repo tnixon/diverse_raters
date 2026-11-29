@@ -4,9 +4,10 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from dre.data.config import DataConfig, load_data_config
+from dre.data.config import DataConfig, PartitionConfig, load_data_config, load_partition_config
 
 SHIPPED_CONFIG = Path(__file__).parent.parent / "conf" / "data.yaml"
+SHIPPED_PARTITIONS = Path(__file__).parent.parent / "conf" / "partitions.yaml"
 
 
 def shipped_values() -> dict:
@@ -75,3 +76,22 @@ def test_missing_field_is_rejected():
     del values["kaggle"]
     with pytest.raises(ValidationError):
         DataConfig.model_validate(values)
+
+
+def test_shipped_partition_config_is_five_random_partitions():
+    config = load_partition_config(SHIPPED_PARTITIONS)
+    assert (config.scheme, config.k) == ("random", 5)
+
+
+@pytest.mark.parametrize("override", [{"scheme": "cluster"}, {"k": 1}, {"k": 0}])
+def test_bad_partition_config_is_rejected(override):
+    values = {**yaml.safe_load(SHIPPED_PARTITIONS.read_text()), **override}
+    with pytest.raises(ValidationError):
+        PartitionConfig.model_validate(values)
+
+
+def test_partition_salt_is_distinct_from_the_data_salts():
+    data = load_data_config(SHIPPED_CONFIG)
+    partitions = load_partition_config(SHIPPED_PARTITIONS)
+    data_salts = {data.comment_salt, data.annotator_salt, data.search_sources_salt}
+    assert partitions.salt not in data_salts

@@ -8,6 +8,7 @@ import mlflow
 import mlflow.data
 
 from dre.data import (
+    COMMENT_PARTITIONS,
     JIGSAW_HELDOUT_ANNOTATORS,
     JIGSAW_SEARCH,
     JIGSAW_SEARCH_SOURCES,
@@ -65,16 +66,30 @@ def delta_version(spark: SparkSession, table_name: str) -> int:
     return int(latest["version"])
 
 
+def partition_dataset(settings: Settings) -> RegisteredDataset:
+    """Built by its own notebook, so it is not part of ``registered_datasets``."""
+    return RegisteredDataset(
+        settings.schemas.curated,
+        COMMENT_PARTITIONS,
+        "partitions",
+        "Partition of each training comment, one set of rows per partition scheme",
+    )
+
+
+def log_dataset(spark: SparkSession, settings: Settings, dataset: RegisteredDataset) -> None:
+    """Comment the table and log it as a dataset input of the active MLflow run."""
+    table_name = settings.table_fqn(dataset.schema, dataset.table)
+    spark.sql(f"COMMENT ON TABLE {table_name} IS '{dataset.description}'")
+    version = delta_version(spark, table_name)
+    mlflow.log_input(
+        mlflow.data.load_delta(table_name=table_name, version=str(version)),
+        context=dataset.context,
+    )
+
+
 def log_datasets(spark: SparkSession, settings: Settings) -> None:
-    """Comment each table and log it as a dataset input of the active MLflow run."""
     for dataset in registered_datasets(settings):
-        table_name = settings.table_fqn(dataset.schema, dataset.table)
-        spark.sql(f"COMMENT ON TABLE {table_name} IS '{dataset.description}'")
-        version = delta_version(spark, table_name)
-        mlflow.log_input(
-            mlflow.data.load_delta(table_name=table_name, version=str(version)),
-            context=dataset.context,
-        )
+        log_dataset(spark, settings, dataset)
 
 
 def require_git_commit(run_id: str) -> str:

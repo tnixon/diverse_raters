@@ -94,6 +94,15 @@ How the splits work:
 
 Each curated table, plus Measuring Hate Speech, is logged as an MLflow dataset pinned to its Delta version.
 
+4. `notebooks/03_partitions.py` assigns each training comment to one of k partitions, so one rater can be trained per partition, and logs a `partitions` run. Its `reload` widget works as above.
+
+How the partitions work:
+
+- **Random partitions** are the base case: no reason to expect real diversity between raters. The scheme, `k` (default 5), and seed are in `conf/partitions.yaml`.
+- Only comments in the `train` split are partitioned. Validation and search comments never get a partition, and neither do comments labelled only by held-out annotators.
+- The partition is a seeded hash of the same normalized-text key the comment splits use, so identical text never lands in two partitions.
+- `curated.comment_partitions` is long and keyed by `scheme` (columns `source`, `scheme`, `seed`, `k`, `id`, `text_key`, `partition_id`), so later schemes add rows rather than tables. Existence and `reload` apply per scheme: a rebuild replaces only that scheme's rows.
+
 ## Layout
 
 ```
