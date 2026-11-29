@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 from pyspark.sql import Window
@@ -43,7 +43,7 @@ from dre.reload import BuildResult, should_build
 from dre.settings import Settings
 
 if TYPE_CHECKING:
-    from pyspark.sql import DataFrame, SparkSession
+    from pyspark.sql import Column, DataFrame, SparkSession
 
 # The precomputed `toxicity` in all_data.csv aggregates every annotator, held-out ones included,
 # so it is deliberately not read. Labels are rebuilt from individual annotations per table.
@@ -82,7 +82,7 @@ def _write_table(
     return BuildResult(rows=spark.table(name).count(), built=built)
 
 
-def _map_udf(function: Callable, return_type: DataType):
+def _map_udf(function: Callable[[str], Any], return_type: DataType) -> Callable[[Column], Column]:
     @pandas_udf(return_type)
     def apply(values: pd.Series) -> pd.Series:
         return values.astype(str).map(function)

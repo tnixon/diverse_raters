@@ -31,6 +31,7 @@ The agent runs in a sandbox. Its tools and actions are limited by design, so a b
 - Install: `uv sync`
 - Lint: `uv run ruff check .`
 - Format: `uv run ruff format .`
+- Type check: `uv run mypy`
 - Test: `uv run pytest`
 
 ## Invariants

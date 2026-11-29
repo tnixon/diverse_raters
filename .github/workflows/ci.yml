@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.10"
+  ZIZMOR_VERSION: "1.33.1"
+  # The PyPI package downloads the official actionlint binary when it first runs.
+  ACTIONLINT_VERSION: "1.7.12.25"
+  # Above uv.lock, the largest tracked file, so only data or model files trip it.
+  MAX_TRACKED_FILE_BYTES: "2097152"
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      # --locked fails when pyproject.toml and uv.lock disagree.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check --output-format=github .
+
+      - name: Format
+        run: uv run ruff format --check .
+
+      - name: Type check
+        run: uv run mypy
+
+      - name: Test
+        run: uv run pytest
+
+  repo-guards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: No data or model files are tracked (AGENTS.md, Rules)
+        run: |
+          data_files=$(git ls-files | grep -iE '\.(csv|parquet|jsonl|arrow|ckpt|pt|safetensors)$' || true)
+          large_files=$(git ls-files -z | xargs -0 stat -c '%s %n' \
+            | awk -v max="$MAX_TRACKED_FILE_BYTES" '$1 > max' || true)
+          if [ -n "$data_files$large_files" ]; then
+            echo "::error::Data and model files must not be committed. Found:"
+            echo "$data_files"
+            echo "$large_files"
+            exit 1
+          fi
+
+      - name: No workspace URLs or tokens are committed (AGENTS.md, Rules)
+        run: |
+          pattern='[A-Za-z0-9-]+\.(cloud\.databricks\.com|azuredatabricks\.net|gcp\.databricks\.com)|dapi[0-9a-f]{32}'
+          if git grep -nIE "$pattern" -- . ':!.github/workflows/ci.yml'; then
+            echo "::error::A Databricks workspace URL or token is committed."
+            exit 1
+          fi
+
+      - name: PREDICTIONS.md is not edited once frozen (AGENTS.md, Invariants)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git show "$BASE_SHA:PREDICTIONS.md" | grep -q '^\*\*Status:\*\* FROZEN'; then
+            if ! git diff --quiet "$BASE_SHA" HEAD -- PREDICTIONS.md; then
+              echo "::error file=PREDICTIONS.md::PREDICTIONS.md is frozen. Add a dated addendum in a separate file."
+              exit 1
+            fi
+          fi
+
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Lint workflow syntax and expressions
+        run: uvx --from "actionlint-py==$ACTIONLINT_VERSION" actionlint
+
+      - name: Audit workflow security
+        run: uvx "zizmor==$ZIZMOR_VERSION" --offline --format=github .github/workflows

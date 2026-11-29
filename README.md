@@ -56,6 +56,7 @@ Requires [uv](https://docs.astral.sh/uv/) and a Databricks workspace with Unity 
 ```bash
 uv sync
 uv run ruff check .
+uv run mypy
 uv run pytest
 ```
 
