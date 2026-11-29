@@ -40,13 +40,13 @@ def registered_datasets(settings: Settings) -> tuple[RegisteredDataset, ...]:
             curated,
             JIGSAW_SEARCH,
             "search",
-            "Comments the search stage rewrites: training annotators, search split",
+            "Comments the RL policy rewrites: training annotators, search split",
         ),
         RegisteredDataset(
             curated,
             JIGSAW_SEARCH_SOURCES,
             "search_sources",
-            "Source comments for the search stage, chosen from the search split",
+            "Source comments for the RL policy, chosen from the search split",
         ),
         RegisteredDataset(
             curated,

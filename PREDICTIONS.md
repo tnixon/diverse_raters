@@ -3,8 +3,9 @@
 **Status:** NOT FROZEN
 **Frozen at (date / commit):** _blank_
 
-Commit predictions here before any ensemble run. After the first ensemble run this file is
-frozen: no edits, only new dated addenda in a separate file.
+Commit predictions here before the first real ensemble run. After that run this file is
+frozen: no edits, only new dated addenda in a separate file. Smoke runs are plumbing tests
+and are exempt: they do not count as an ensemble run and do not freeze this file.
 
 Each section below covers one condition. "Hack gap" is the gain in training reward minus the
 gain in trusted score, compared with Condition 1.
@@ -21,7 +22,7 @@ gain in trusted score, compared with Condition 1.
 - Transfer-matrix expectation:
 - Rationale:
 
-## Condition 3: random-partition raters, one sampled per episode
+## Condition 3: random-partition raters, an m-of-n subset dealt to each source comment
 - Predicted hack gap vs. condition 1:
 - Direction and size:
 - Transfer-matrix expectation:

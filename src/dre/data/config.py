@@ -28,7 +28,7 @@ class HuggingFaceConfig(BaseModel):
 
 
 class SearchSourcesConfig(BaseModel):
-    """How the comments the search stage rewrites are chosen from the search split."""
+    """How the comments the RL policy rewrites are chosen from the search split."""
 
     model_config = ConfigDict(frozen=True)
 
