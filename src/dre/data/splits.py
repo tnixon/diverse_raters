@@ -39,7 +39,7 @@ def assign_split(key: str, salt: str, fractions: Mapping[str, float]) -> str:
         if position < cumulative:
             return name
     # Rounding can leave the final cumulative sum just below 1.
-    return next(reversed(fractions))
+    return list(fractions)[-1]
 
 
 def assign_partition(key: str, salt: str, k: int) -> int:

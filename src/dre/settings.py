@@ -83,14 +83,11 @@ class Settings(BaseModel):
         """Build a WorkspaceClient, passing only the credentials that are set."""
         from databricks.sdk import WorkspaceClient
 
-        kwargs: dict[str, str] = {}
-        if self.host:
-            kwargs["host"] = self.host
-        if self.token:
-            kwargs["token"] = self.token.get_secret_value()
-        if self.profile:
-            kwargs["profile"] = self.profile
-        return WorkspaceClient(**kwargs)
+        return WorkspaceClient(
+            host=self.host,
+            token=self.token.get_secret_value() if self.token else None,
+            profile=self.profile,
+        )
 
 
 def in_databricks(environ: Mapping[str, str] | None = None) -> bool:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import mlflow
-import mlflow.data
+from mlflow.data.spark_dataset import load_delta
 
 from dre.data import (
     COMMENT_PARTITIONS,
@@ -82,7 +82,7 @@ def log_dataset(spark: SparkSession, settings: Settings, dataset: RegisteredData
     spark.sql(f"COMMENT ON TABLE {table_name} IS '{dataset.description}'")
     version = delta_version(spark, table_name)
     mlflow.log_input(
-        mlflow.data.load_delta(table_name=table_name, version=str(version)),
+        load_delta(table_name=table_name, version=str(version)),
         context=dataset.context,
     )
 
