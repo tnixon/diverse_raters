@@ -39,6 +39,7 @@ The agent runs in a sandbox. Its tools and actions are limited by design, so a b
 - Every candidate is scored by every rater.
 - `PREDICTIONS.md` is frozen after the first real ensemble run. Smoke runs are exempt.
 - Trusted-score sources (held-out annotators, LLM judge, human sample) are reported separately, never merged.
+- No trusted-score source feeds any training reward. A hack is the gap between the training signal and the trusted score, so a trusted scorer in the reward would close the gap by construction.
 
 ## Rules
 - No data, keys, or workspace URLs in the repo.
