@@ -109,7 +109,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
 
       - name: Lint workflow syntax and expressions
-        run: uvx "actionlint-py==$ACTIONLINT_VERSION"
+        run: uvx --from "actionlint-py==$ACTIONLINT_VERSION" actionlint
 
       - name: Audit workflow security
         run: uvx "zizmor==$ZIZMOR_VERSION" --offline --format=github .github/workflows
