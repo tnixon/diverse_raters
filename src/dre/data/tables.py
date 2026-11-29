@@ -14,10 +14,11 @@ import pandas as pd
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 from pyspark.sql.functions import pandas_udf
-from pyspark.sql.types import BooleanType, DataType, DoubleType, StringType
+from pyspark.sql.types import BooleanType, DataType, DoubleType, IntegerType, StringType
 
 from dre.data import (
     ANNOTATOR_SPLITS,
+    COMMENT_PARTITIONS,
     COMMENT_SPLITS,
     JIGSAW_ANNOTATIONS,
     JIGSAW_COMMENTS,
@@ -29,9 +30,15 @@ from dre.data import (
     MHS_ANNOTATIONS,
     SOURCE_JIGSAW,
 )
-from dre.data.config import DataConfig
+from dre.data.config import DataConfig, PartitionConfig
 from dre.data.profile import require_enough_heldout_labels
-from dre.data.splits import assign_split, hash_unit, is_heldout_annotator, text_key
+from dre.data.splits import (
+    assign_partition,
+    assign_split,
+    hash_unit,
+    is_heldout_annotator,
+    text_key,
+)
 from dre.reload import BuildResult, should_build
 from dre.settings import Settings
 
@@ -298,6 +305,116 @@ def write_search_sources(
 
     name = settings.table_fqn(curated, JIGSAW_SEARCH_SOURCES)
     return _write_table(spark, name, chosen_sources, reload)
+
+
+def _partition_scope(config: PartitionConfig) -> str:
+    """Filter selecting the rows this config owns in the long partitions table."""
+    return f"source = '{SOURCE_JIGSAW}' AND scheme = '{config.scheme}'"
+
+
+def write_partitions(
+    spark: SparkSession, settings: Settings, config: PartitionConfig, reload: bool
+) -> BuildResult:
+    """Assign every training comment to a partition, replacing only this scheme's rows.
+
+    The table holds every scheme, so existence is judged per scheme, and a rebuild overwrites
+    only this scheme's rows, leaving other schemes' rows as they are.
+    """
+    name = settings.table_fqn(settings.schemas.curated, COMMENT_PARTITIONS)
+    scope = _partition_scope(config)
+    table_exists = spark.catalog.tableExists(name)
+    scheme_built = table_exists and spark.table(name).filter(scope).limit(1).count() > 0
+    built = should_build(scheme_built, reload)
+
+    if built:
+        train = spark.table(settings.table_fqn(settings.schemas.curated, JIGSAW_TRAIN))
+        comments = train.select("id", "text_key").distinct()
+        partition_of = _map_udf(
+            partial(assign_partition, salt=config.salt, k=config.k), IntegerType()
+        )
+        assignments = (
+            comments.select("text_key")
+            .distinct()
+            .withColumn("partition_id", partition_of("text_key"))
+        )
+        rows = comments.join(assignments, "text_key").select(
+            F.lit(SOURCE_JIGSAW).alias("source"),
+            F.lit(config.scheme).alias("scheme"),
+            F.lit(config.seed).alias("seed"),
+            F.lit(config.k).alias("k"),
+            "id",
+            "text_key",
+            "partition_id",
+        )
+        writer = _validated(rows, COMMENT_PARTITIONS, non_null=["partition_id"]).write
+        if table_exists:
+            writer.mode("overwrite").option("replaceWhere", scope).saveAsTable(name)
+        else:
+            writer.saveAsTable(name)
+    return BuildResult(rows=spark.table(name).filter(scope).count(), built=built)
+
+
+def partition_sizes(
+    spark: SparkSession, settings: Settings, config: PartitionConfig
+) -> dict[int, int]:
+    """Comments per partition id, to show how balanced the partitions are."""
+    rows = (
+        spark.table(settings.table_fqn(settings.schemas.curated, COMMENT_PARTITIONS))
+        .filter(_partition_scope(config))
+        .groupBy("partition_id")
+        .count()
+        .collect()
+    )
+    return {
+        row["partition_id"]: row["count"] for row in sorted(rows, key=lambda r: r["partition_id"])
+    }
+
+
+def check_partitions(spark: SparkSession, settings: Settings, config: PartitionConfig) -> None:
+    """Raise if this scheme's partitions are incomplete, inconsistent, or reach beyond train."""
+    curated = settings.schemas.curated
+    partitions = spark.table(settings.table_fqn(curated, COMMENT_PARTITIONS)).filter(
+        _partition_scope(config)
+    )
+    if partitions.limit(1).count() == 0:
+        raise ValueError(f"{COMMENT_PARTITIONS} has no rows for scheme {config.scheme}")
+
+    train_split_ids = (
+        spark.table(settings.table_fqn(curated, COMMENT_SPLITS))
+        .filter((F.col("source") == SOURCE_JIGSAW) & (F.col("split") == "train"))
+        .select("id")
+    )
+    # Labelled train comments only: a comment labelled solely by held-out annotators is in the
+    # train split but absent here, and must not be partitioned.
+    labelled_train_ids = (
+        spark.table(settings.table_fqn(curated, JIGSAW_TRAIN)).select("id").distinct()
+    )
+    violations = {
+        "a comment has more than one partition row": partitions.groupBy("id")
+        .count()
+        .filter("count > 1"),
+        "identical comment text is in more than one partition": partitions.groupBy("text_key")
+        .agg(F.countDistinct("partition_id").alias("partitions"))
+        .filter("partitions > 1"),
+        f"a partition id is outside [0, {config.k})": partitions.filter(
+            (F.col("partition_id") < 0) | (F.col("partition_id") >= config.k)
+        ),
+        "rows were built with a different k or seed than the config": partitions.filter(
+            (F.col("k") != config.k) | (F.col("seed") != config.seed)
+        ),
+        "a partitioned comment is not in the train split": partitions.join(
+            train_split_ids, "id", "left_anti"
+        ),
+        "a partitioned comment has no training-annotator labels": partitions.join(
+            labelled_train_ids, "id", "left_anti"
+        ),
+        "a training comment has no partition": labelled_train_ids.join(
+            partitions.select("id"), "id", "left_anti"
+        ),
+    }
+    for problem, offending_rows in violations.items():
+        if offending_rows.limit(1).count():
+            raise ValueError(problem)
 
 
 def check_no_leakage(spark: SparkSession, settings: Settings) -> None:

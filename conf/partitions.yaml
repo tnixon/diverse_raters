@@ -1,0 +1,5 @@
+# Partitions of the training comments, one rater trained per partition. Changing any value
+# changes which comments each rater trains on, so treat edits as a new data version.
+scheme: random
+k: 5
+seed: 20261128

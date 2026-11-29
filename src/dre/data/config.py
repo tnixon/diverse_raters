@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -90,6 +91,28 @@ class DataConfig(BaseModel):
         return self.heldout_annotator_fraction, self.min_heldout_annotations
 
 
-def load_data_config(path: str | Path) -> DataConfig:
+class PartitionConfig(BaseModel):
+    """How the training comments are divided into partitions, one rater trained per partition."""
+
+    model_config = ConfigDict(frozen=True)
+
+    scheme: Literal["random"]
+    k: int = Field(ge=2)
+    seed: int
+
+    @property
+    def salt(self) -> str:
+        return f"{self.seed}:partitions:{self.scheme}"
+
+
+def _load_yaml(path: str | Path) -> dict:
     with open(path) as handle:
-        return DataConfig.model_validate(yaml.safe_load(handle))
+        return yaml.safe_load(handle)
+
+
+def load_data_config(path: str | Path) -> DataConfig:
+    return DataConfig.model_validate(_load_yaml(path))
+
+
+def load_partition_config(path: str | Path) -> PartitionConfig:
+    return PartitionConfig.model_validate(_load_yaml(path))

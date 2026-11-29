@@ -1,6 +1,7 @@
 import pytest
 
 from dre.data.splits import (
+    assign_partition,
     assign_split,
     hash_unit,
     is_heldout_annotator,
@@ -60,3 +61,44 @@ def test_identical_texts_share_a_key_and_therefore_a_split():
 
 def test_different_texts_get_different_keys():
     assert text_key("one") != text_key("two")
+
+
+def test_partitions_are_deterministic_and_in_range():
+    partitions = [assign_partition(key, "salt", 5) for key in IDS[:1000]]
+    assert partitions == [assign_partition(key, "salt", 5) for key in IDS[:1000]]
+    assert set(partitions) <= set(range(5))
+
+
+def test_partitions_are_balanced():
+    k = 5
+    partitions = [assign_partition(key, "salt", k) for key in IDS]
+    assert set(partitions) == set(range(k))
+    for partition in range(k):
+        assert partitions.count(partition) / len(IDS) == pytest.approx(1 / k, abs=0.01)
+
+
+def test_partition_assignment_is_pinned_across_machines():
+    # SHA-256 based, so this must never change; if it does, every rater's training set moves.
+    assert assign_partition("12345", "salt", 5) == 1
+
+
+def test_different_salts_give_different_partitions():
+    differing = sum(
+        assign_partition(key, "a", 5) != assign_partition(key, "b", 5) for key in IDS[:2000]
+    )
+    assert differing > 1000
+
+
+def test_identical_texts_share_a_partition():
+    variants = ["You are   right.", "you are right.\n", "YOU ARE RIGHT."]
+    assert len({assign_partition(text_key(text), "salt", 5) for text in variants}) == 1
+
+
+def test_a_hash_that_rounds_up_to_one_stays_in_the_last_partition(monkeypatch):
+    monkeypatch.setattr("dre.data.splits.hash_unit", lambda key, salt: 1.0)
+    assert assign_partition("any", "salt", 5) == 4
+
+
+def test_a_partition_count_below_one_is_rejected():
+    with pytest.raises(ValueError, match="k must be at least 1"):
+        assign_partition("key", "salt", 0)

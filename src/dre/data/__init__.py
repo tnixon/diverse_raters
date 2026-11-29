@@ -14,6 +14,9 @@ MHS_ANNOTATIONS = "mhs_annotations"
 COMMENT_SPLITS = "comment_splits"
 ANNOTATOR_SPLITS = "annotator_splits"
 
+# Partition of each training comment, one set of rows per scheme (schema: curated).
+COMMENT_PARTITIONS = "comment_partitions"
+
 # Curated datasets (schema: curated), one per MLflow dataset context.
 JIGSAW_TRAIN = "jigsaw_train"
 JIGSAW_VALIDATION = "jigsaw_validation"
