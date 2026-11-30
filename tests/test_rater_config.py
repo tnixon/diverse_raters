@@ -3,7 +3,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from dre.raters.config import RaterConfig, load_evaluation_config, load_rater_config
+from dre.raters.config import (
+    RaterConfig,
+    ScoringConfig,
+    load_evaluation_config,
+    load_rater_config,
+    load_scoring_config,
+)
 from dre.settings import Settings
 
 CONF = Path(__file__).parent.parent / "conf"
@@ -78,3 +84,25 @@ def test_a_config_without_partitions_names_one_rater():
 def test_invalid_configs_are_rejected(changes):
     with pytest.raises(ValidationError):
         config(**changes)
+
+
+def test_shipped_scoring_config_names_existing_rater_configs():
+    scoring = load_scoring_config(CONF / "scoring.yaml")
+    assert scoring.alias == "champion"
+    for name in scoring.rater_configs:
+        assert (CONF / "raters" / name).is_file()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"rater_configs": []},
+        {"rater_configs": ["random.yaml", "random.yaml"]},
+        {"chunk_size": 0},
+        {"alias": ""},
+    ],
+)
+def test_invalid_scoring_configs_are_rejected(changes):
+    valid = {"rater_configs": ["random.yaml"], "chunk_size": 10, "alias": "champion"}
+    with pytest.raises(ValidationError):
+        ScoringConfig.model_validate({**valid, **changes})
