@@ -104,10 +104,20 @@ How the partitions work:
 - The partition is a seeded hash of the same normalized-text key the comment splits use, so identical text never lands in two partitions.
 - `curated.comment_partitions` is long and keyed by `scheme` (columns `source`, `scheme`, `seed`, `k`, `id`, `text_key`, `partition_id`), so later schemes add rows rather than tables. Existence and `reload` apply per scheme: a rebuild replaces only that scheme's rows.
 
+## Raters
+
+`notebooks/04_raters.py` trains the raters one config names and registers each as `diverse_raters.models.rater_<condition>_<i>`. Run it on Databricks serverless GPU, with `transformers accelerate sentencepiece` installed (the optional `train` extra; CI and local development skip it). Training code is free of Spark, so a cheaper GPU provider logging to the same MLflow can replace serverless later.
+
+- A rater is a DeBERTa-v3-small encoder fine-tuned on the soft `toxicity_mean` with one sigmoid output. A new condition is a new file in `conf/raters/`: the base model (pinned to a revision), the training table, an optional partition selection, an optional subsample size, the seed, and the training settings. `conf/raters/random.yaml` gives five random-partition raters and `conf/raters/heldout.yaml` the trusted held-out-annotator rater.
+- Raters only ever see comments in the `train` split, whatever the table, so the held-out rater cannot see validation or search comments. Selection runs in Spark, one query per config: each rater's comments are ranked by the seeded hash of the normalized text and cut to the subsample, so only the selected rows reach the driver. They are then fed to training in that same deterministic order.
+- Each rater is measured on `curated.jigsaw_validation` with the thresholds in `conf/rater_evaluation.yaml`, the same for every rater: AUROC, AUPRC, Brier score against the binary label, and the false-clean rate (the share of toxic comments scored clean). A comment is toxic at `toxicity_mean >= 0.5`, the Jigsaw curators' rule. Scoring below 0.5 as clean is this project's own choice, since the curators document no threshold on scores.
+- Each run logs its config, git commit, base model revision, input dataset versions, and metrics to MLflow.
+- `reload` applies to data preparation only. The base model is downloaded into the volume once; delete its folder by hand to fetch it again. Every notebook run trains and registers a new model version.
+
 ## Layout
 
 ```
-src/dre/       library code (settings, data stage)
+src/dre/       library code (settings, data stage, raters)
 conf/          experiment configs
 notebooks/     thin Databricks notebooks
 tests/         unit tests (no network, no paid API calls)
@@ -121,7 +131,6 @@ PREDICTIONS.md pre-registered predictions
 - Where the annotator split comes from. For now it is a hash of the worker id, with the fraction set from the annotator profile; stratifying by annotation volume is possible if the profile shows a few heavy workers dominate.
 - Whether the search source comments should also be spread across clusters. Clusters do not exist until stage 3, so this would be a re-selection with a new table version.
 - Whether to add the Specialized Rater Pools dataset. Left out for now; the split tables can take it as a new `source`.
-- Where GPU training runs.
 
 ## Licence
 

@@ -76,15 +76,21 @@ def partition_dataset(settings: Settings) -> RegisteredDataset:
     )
 
 
-def log_dataset(spark: SparkSession, settings: Settings, dataset: RegisteredDataset) -> None:
-    """Comment the table and log it as a dataset input of the active MLflow run."""
+def log_table_input(spark: SparkSession, settings: Settings, dataset: RegisteredDataset) -> None:
+    """Log the table, pinned to its current Delta version, as a dataset input of the active run."""
     table_name = settings.table_fqn(dataset.schema, dataset.table)
-    spark.sql(f"COMMENT ON TABLE {table_name} IS '{dataset.description}'")
     version = delta_version(spark, table_name)
     mlflow.log_input(
         load_delta(table_name=table_name, version=str(version)),
         context=dataset.context,
     )
+
+
+def log_dataset(spark: SparkSession, settings: Settings, dataset: RegisteredDataset) -> None:
+    """Comment the table and log it as a dataset input of the active MLflow run."""
+    table_name = settings.table_fqn(dataset.schema, dataset.table)
+    spark.sql(f"COMMENT ON TABLE {table_name} IS '{dataset.description}'")
+    log_table_input(spark, settings, dataset)
 
 
 def log_datasets(spark: SparkSession, settings: Settings) -> None:

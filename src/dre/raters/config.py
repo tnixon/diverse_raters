@@ -1,0 +1,115 @@
+"""Typed configuration for rater training, loaded from ``conf/raters/*.yaml``."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from dre.data import JIGSAW_TRAIN
+from dre.settings import Settings
+
+
+class BaseModelConfig(BaseModel):
+    """A pretrained encoder, pinned to a revision so reruns start from the same weights."""
+
+    model_config = ConfigDict(frozen=True)
+
+    repo_id: str
+    revision: str
+
+
+class PartitionSelection(BaseModel):
+    """Which partitions of ``curated.comment_partitions`` get a rater each."""
+
+    model_config = ConfigDict(frozen=True)
+
+    scheme: Literal["random"]
+    ids: list[int] = Field(min_length=1)
+
+    @field_validator("ids")
+    @classmethod
+    def _ids_are_unique_and_non_negative(cls, ids: list[int]) -> list[int]:
+        if len(set(ids)) != len(ids) or any(partition_id < 0 for partition_id in ids):
+            raise ValueError(f"partition ids must be unique and non-negative, got {ids}")
+        return ids
+
+
+class TrainingSettings(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    epochs: int = Field(gt=0)
+    learning_rate: float = Field(gt=0)
+    batch_size: int = Field(gt=0)
+    max_length: int = Field(gt=0)
+    weight_decay: float = Field(ge=0)
+    warmup_ratio: float = Field(ge=0, lt=1)
+
+
+class RaterSpec(BaseModel):
+    """One rater to train: its position in the condition and the partition it sees, if any."""
+
+    model_config = ConfigDict(frozen=True)
+
+    index: int
+    partition_id: int | None
+    model_name: str
+
+
+class RaterConfig(BaseModel):
+    """Everything that distinguishes one condition's raters from another's."""
+
+    model_config = ConfigDict(frozen=True)
+
+    condition: str = Field(pattern=r"^[a-z0-9_]+$")
+    base_model: BaseModelConfig
+    table: Literal["jigsaw_train", "jigsaw_heldout_annotators"]
+    partitions: PartitionSelection | None = None
+    subsample: int | None = Field(default=None, gt=0)
+    seed: int
+    training: TrainingSettings
+
+    @model_validator(mode="after")
+    def _partitions_only_split_the_training_table(self) -> RaterConfig:
+        if self.partitions is not None and self.table != JIGSAW_TRAIN:
+            raise ValueError(f"partitions are only defined for {JIGSAW_TRAIN}, not {self.table}")
+        return self
+
+    @property
+    def subsample_salt(self) -> str:
+        return f"{self.seed}:subsample"
+
+    def raters(self, settings: Settings) -> list[RaterSpec]:
+        partition_ids: list[int | None] = list(self.partitions.ids) if self.partitions else [None]
+        return [
+            RaterSpec(
+                index=index,
+                partition_id=partition_id,
+                model_name=settings.model_name(f"rater_{self.condition}_{index}"),
+            )
+            for index, partition_id in enumerate(partition_ids)
+        ]
+
+
+class EvaluationConfig(BaseModel):
+    """Thresholds shared by every rater, so matched competence is measured one way."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label_threshold: float = Field(gt=0, lt=1)
+    clean_threshold: float = Field(gt=0, lt=1)
+
+
+def _load_yaml(path: str | Path) -> dict:
+    with open(path) as handle:
+        return yaml.safe_load(handle)
+
+
+def load_rater_config(path: str | Path) -> RaterConfig:
+    return RaterConfig.model_validate(_load_yaml(path))
+
+
+def load_evaluation_config(path: str | Path) -> EvaluationConfig:
+    return EvaluationConfig.model_validate(_load_yaml(path))

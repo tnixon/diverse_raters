@@ -82,7 +82,7 @@ def _write_table(
     return BuildResult(rows=spark.table(name).count(), built=built)
 
 
-def _map_udf(function: Callable[[str], Any], return_type: DataType) -> Callable[[Column], Column]:
+def map_udf(function: Callable[[str], Any], return_type: DataType) -> Callable[[Column], Column]:
     @pandas_udf(return_type)
     def apply(values: pd.Series) -> pd.Series:
         return values.astype(str).map(function)
@@ -150,7 +150,7 @@ def write_bronze_tables(
 
 def _keyed_comments(spark: SparkSession, settings: Settings) -> DataFrame:
     comments = spark.table(settings.table_fqn(settings.schemas.raw, JIGSAW_COMMENTS))
-    return comments.withColumn("text_key", _map_udf(text_key, StringType())(F.col("comment_text")))
+    return comments.withColumn("text_key", map_udf(text_key, StringType())(F.col("comment_text")))
 
 
 def profile_inputs(spark: SparkSession, settings: Settings) -> tuple[pd.Series, pd.Series]:
@@ -186,7 +186,7 @@ def write_split_tables(
 
     def comment_splits() -> DataFrame:
         keyed = _keyed_comments(spark, settings)
-        split_of = _map_udf(
+        split_of = map_udf(
             partial(assign_split, salt=config.comment_salt, fractions=config.comment_splits),
             StringType(),
         )
@@ -199,7 +199,7 @@ def write_split_tables(
 
     def annotator_splits() -> DataFrame:
         annotations = spark.table(settings.table_fqn(raw, JIGSAW_ANNOTATIONS))
-        heldout_of = _map_udf(
+        heldout_of = map_udf(
             partial(is_heldout_annotator, salt=config.annotator_salt, fraction=fraction),
             BooleanType(),
         )
@@ -288,7 +288,7 @@ def write_search_sources(
             )
         )
         one_id_per_text = eligible.groupBy("text_key").agg(F.min("id").alias("id"))
-        hash_order = _map_udf(partial(hash_unit, salt=config.search_sources_salt), DoubleType())
+        hash_order = map_udf(partial(hash_unit, salt=config.search_sources_salt), DoubleType())
         chosen = (
             eligible.join(one_id_per_text, ["text_key", "id"])
             .withColumn("selection_hash", hash_order("text_key"))
@@ -329,7 +329,7 @@ def write_partitions(
     if built:
         train = spark.table(settings.table_fqn(settings.schemas.curated, JIGSAW_TRAIN))
         comments = train.select("id", "text_key").distinct()
-        partition_of = _map_udf(
+        partition_of = map_udf(
             partial(assign_partition, salt=config.salt, k=config.k), IntegerType()
         )
         assignments = (
