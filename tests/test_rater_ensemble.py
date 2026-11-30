@@ -61,6 +61,12 @@ def test_duplicate_rater_names_fail():
         draw_raters(["a", "a", "b"], 2, key="text-1", seed=7)
 
 
+@pytest.mark.parametrize("subset", [[], ["a", "a"]])
+def test_empty_or_repeated_subsets_fail(subset):
+    with pytest.raises(ValueError):
+        subset_score(SCORES, subset)
+
+
 def test_missing_scores_fail():
     with pytest.raises(ValueError):
         subset_score({"a": 0.1}, ["a", "b"])

@@ -37,6 +37,10 @@ def draw_raters(raters: Sequence[str], m: int, key: str, seed: int) -> tuple[str
 
 def subset_score(scores: Mapping[str, float], subset: Sequence[str]) -> EnsembleScore:
     """Mean and population standard deviation of the named raters' scores."""
+    if not subset:
+        raise ValueError("a subset needs at least one rater")
+    if len(set(subset)) != len(subset):
+        raise ValueError(f"subset raters must be unique, got {list(subset)}")
     missing = set(subset) - set(scores)
     if missing:
         raise ValueError(f"no score for raters {sorted(missing)}")
