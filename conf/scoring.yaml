@@ -1,0 +1,10 @@
+# Every rater scores every text. Names are files in conf/raters/. Changing the list changes which
+# raters the scores table and the validation report cover, so treat edits as a new scoring setup.
+rater_configs: [random.yaml, heldout.yaml]
+
+# Texts scored and written to results.scores per step. A run that fails part-way keeps the chunks
+# already written, so a rerun resumes from there.
+chunk_size: 10000
+
+# Unity Catalog alias naming the registered version of each rater that gets scored.
+alias: champion

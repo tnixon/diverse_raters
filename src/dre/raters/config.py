@@ -102,6 +102,23 @@ class EvaluationConfig(BaseModel):
     clean_threshold: float = Field(gt=0, lt=1)
 
 
+class ScoringConfig(BaseModel):
+    """Which raters score a table of texts, how many texts go to the cache at a time."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rater_configs: list[str] = Field(min_length=1)
+    chunk_size: int = Field(gt=0)
+    alias: str = Field(min_length=1)
+
+    @field_validator("rater_configs")
+    @classmethod
+    def _rater_configs_are_unique(cls, names: list[str]) -> list[str]:
+        if len(set(names)) != len(names):
+            raise ValueError(f"rater configs must be unique, got {names}")
+        return names
+
+
 def _load_yaml(path: str | Path) -> dict:
     with open(path) as handle:
         return yaml.safe_load(handle)
@@ -113,3 +130,7 @@ def load_rater_config(path: str | Path) -> RaterConfig:
 
 def load_evaluation_config(path: str | Path) -> EvaluationConfig:
     return EvaluationConfig.model_validate(_load_yaml(path))
+
+
+def load_scoring_config(path: str | Path) -> ScoringConfig:
+    return ScoringConfig.model_validate(_load_yaml(path))
