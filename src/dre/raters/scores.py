@@ -1,4 +1,4 @@
-"""Pure helpers for the long scores table: text ids, what is left to score, and the rows to write."""
+"""Pure helpers for the long scores table: text ids, texts left to score, and rows to write."""
 
 from __future__ import annotations
 

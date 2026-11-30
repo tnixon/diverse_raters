@@ -1,4 +1,4 @@
-"""Pure m-of-n rater draws. No I/O: the caller supplies cached scores and decides what to do next."""
+"""Pure m-of-n rater draws. No I/O: the caller supplies cached scores and decides what to do."""
 
 from __future__ import annotations
 
