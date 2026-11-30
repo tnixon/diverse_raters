@@ -114,6 +114,15 @@ How the partitions work:
 - Each run logs its config, git commit, base model revision, input dataset versions, and metrics to MLflow.
 - `reload` applies to data preparation only. The base model is downloaded into the volume once; delete its folder by hand to fetch it again. Every notebook run trains and registers a new model version.
 
+### Scoring
+
+Every candidate is scored by every rater. The pure parts of that live in `src/dre/raters/`; the scoring notebook and the `results.scores` table follow in a later PR.
+
+- `conf/scoring.yaml` names the rater configs that score texts (`rater_configs`, files in `conf/raters/`), how many texts are written to the cache per step (`chunk_size`), and the Unity Catalog alias of the registered version that gets scored (`alias`, `champion`).
+- A text is identified by the SHA-256 of its exact, unnormalized text, so identical text is scored once by each model wherever it came from.
+- An m-of-n draw ranks the raters by a seeded hash of a key, such as the source comment, and keeps the lowest m. Each key gets the same uniform m-subset on every run, regardless of the order the raters are listed in. The draw returns the mean and the population standard deviation of the drawn scores.
+- The validation report measures each rater alone, and each group of raters as the mean of its members, with the correlation between each pair in a group. The held-out rater is in no group, so it is never averaged into a mean.
+
 ## Layout
 
 ```
