@@ -106,13 +106,21 @@ How the partitions work:
 
 ## Raters
 
-`notebooks/04_raters.py` trains the raters one config names and registers each as `diverse_raters.models.rater_<condition>_<i>`. Run it on Databricks serverless GPU, with `transformers accelerate sentencepiece` installed (the optional `train` extra; CI and local development skip it). Training code is free of Spark, so a cheaper GPU provider logging to the same MLflow can replace serverless later.
+`notebooks/04_raters.py` trains the raters one config names and logs each to MLflow, tagged with its rater name (`rater_<condition>_<i>`), its condition, and a training batch id shared by the raters of that run. It registers nothing. Run it on Databricks serverless GPU, with `transformers accelerate sentencepiece` installed (the optional `train` extra; CI and local development skip it). Training code is free of Spark, so a cheaper GPU provider logging to the same MLflow can replace serverless later.
 
 - A rater is a DeBERTa-v3-small encoder fine-tuned on the soft `toxicity_mean` with one sigmoid output. A new condition is a new file in `conf/raters/`: the base model (pinned to a revision), the training table, an optional partition selection, an optional subsample size, the seed, and the training settings. `conf/raters/random.yaml` gives five random-partition raters and `conf/raters/heldout.yaml` the trusted held-out-annotator rater.
 - Raters only ever see comments in the `train` split, whatever the table, so the held-out rater cannot see validation or search comments. Selection runs in Spark, one query per config: each rater's comments are ranked by the seeded hash of the normalized text and cut to the subsample, so only the selected rows reach the driver. They are then fed to training in that same deterministic order.
 - Each rater is measured on `curated.jigsaw_validation` with the thresholds in `conf/rater_evaluation.yaml`, the same for every rater: AUROC, AUPRC, Brier score against the binary label, and the false-clean rate (the share of toxic comments scored clean). A comment is toxic at `toxicity_mean >= 0.5`, the Jigsaw curators' rule. Scoring below 0.5 as clean is this project's own choice, since the curators document no threshold on scores.
 - Each run logs its config, git commit, base model revision, input dataset versions, and metrics to MLflow.
-- `reload` applies to data preparation only. The base model is downloaded into the volume once; delete its folder by hand to fetch it again. Every notebook run trains and registers a new model version.
+- `reload` applies to data preparation only. The base model is downloaded into the volume once; delete its folder by hand to fetch it again. Every notebook run trains and logs a new batch of models.
+
+### Promoting raters
+
+Review a batch's validation metrics, then run `notebooks/05_promote.py` to promote it. It registers each rater as `diverse_raters.models.rater_<condition>_<i>` and points the `champion` alias at the new version. The alias names the version that gets scored.
+
+- A batch is promoted whole, one condition at a time. It must hold exactly the config's raters, or the notebook fails before registering anything, so a condition's champions never come from different runs.
+- Leave the `training_batch` widget blank to promote the newest batch, or give the batch id `04_raters` printed.
+- Registering does not change a logged model's id, so scores cached against that id stay valid after promotion.
 
 ## Layout
 

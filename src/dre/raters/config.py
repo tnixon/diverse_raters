@@ -55,6 +55,7 @@ class RaterSpec(BaseModel):
 
     index: int
     partition_id: int | None
+    name: str
     model_name: str
 
 
@@ -83,11 +84,13 @@ class RaterConfig(BaseModel):
 
     def raters(self, settings: Settings) -> list[RaterSpec]:
         partition_ids: list[int | None] = list(self.partitions.ids) if self.partitions else [None]
+        names = [f"rater_{self.condition}_{index}" for index in range(len(partition_ids))]
         return [
             RaterSpec(
                 index=index,
                 partition_id=partition_id,
-                model_name=settings.model_name(f"rater_{self.condition}_{index}"),
+                name=names[index],
+                model_name=settings.model_name(names[index]),
             )
             for index, partition_id in enumerate(partition_ids)
         ]
