@@ -1,15 +1,16 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # 04 Raters
-# MAGIC Trains the toxicity raters a config names, measures each on `jigsaw_validation`, and
-# MAGIC registers each as `diverse_raters.models.rater_<condition>_<i>`. Run `03_partitions` first
-# MAGIC for partition configs. Run on serverless GPU with the `train` extra available
-# MAGIC (`%pip install transformers accelerate sentencepiece`).
+# MAGIC Trains the toxicity raters a config names, measures each on `jigsaw_validation`, and logs
+# MAGIC each to MLflow, tagged with its rater name, condition and this run's training batch. Nothing
+# MAGIC is registered: review the metrics, then promote the batch with `05_promote`. Run
+# MAGIC `03_partitions` first for partition configs. Run on serverless GPU with the `train` extra
+# MAGIC available (`%pip install transformers accelerate sentencepiece`).
 # MAGIC
 # MAGIC - Pick the config with the `config` widget. A new condition is a new file in `conf/raters/`.
 # MAGIC - Raters only ever see comments in the `train` split.
 # MAGIC - There is no `reload` here: the base model is downloaded once, and every run trains and
-# MAGIC   registers a new model version.
+# MAGIC   logs a new batch of models.
 
 # COMMAND ----------
 
@@ -58,6 +59,7 @@ print(base_model_directory, len(training_comments), len(validation))
 # COMMAND ----------
 
 import tempfile
+import uuid
 
 from dre.raters.metrics import validation_metrics
 from dre.raters.selection import rater_training_rows
@@ -67,6 +69,9 @@ from dre.raters.training import predict_scores, train_rater
 config_paths = [config_path, evaluation_path] + (
     [partitions_path] if config.partitions is not None else []
 )
+
+training_batch = uuid.uuid4().hex
+print("training batch:", training_batch)
 
 for spec in config.raters(settings):
     chosen = rater_training_rows(training_comments, spec.partition_id, config.subsample)
@@ -83,7 +88,16 @@ for spec in config.raters(settings):
         model, tokenizer, validation["comment_text"].tolist(), config.training.max_length
     )
     metrics = validation_metrics(scores, validation["toxicity_mean"].to_numpy(), evaluation)
-    run_id = log_rater_run(
-        spark, settings, config, spec, metrics, len(chosen), config_paths, model, tokenizer
+    run_id, model_id = log_rater_run(
+        spark,
+        settings,
+        config,
+        spec,
+        metrics,
+        len(chosen),
+        config_paths,
+        model,
+        tokenizer,
+        training_batch,
     )
-    print(spec.model_name, run_id, metrics)
+    print(spec.name, run_id, model_id, metrics)

@@ -54,6 +54,11 @@ def test_raters_are_named_by_condition_and_index():
         "diverse_raters.models.rater_random_2",
     ]
     assert [spec.partition_id for spec in config().raters(Settings())] == [0, 1, 2]
+    assert [spec.name for spec in config().raters(Settings())] == [
+        "rater_random_0",
+        "rater_random_1",
+        "rater_random_2",
+    ]
 
 
 def test_a_config_without_partitions_names_one_rater():

@@ -1,4 +1,4 @@
-"""MLflow edge: log one rater's config, inputs, metrics and model, and register the model."""
+"""MLflow edge: log one rater's config, inputs, metrics and model. Registering is a later choice."""
 
 from __future__ import annotations
 
@@ -19,6 +19,12 @@ if TYPE_CHECKING:
 TRAINING_CONTEXT = "training"
 VALIDATION_CONTEXT = "validation"
 PARTITIONS_CONTEXT = "partitions"
+
+# Tags on every logged rater model. Promotion finds a condition's candidates and groups them into
+# one training batch by these, so they are the contract between training and promotion.
+RATER_TAG = "rater"
+CONDITION_TAG = "condition"
+BATCH_TAG = "training_batch"
 
 
 def _input_datasets(settings: Settings, config: RaterConfig) -> list[RegisteredDataset]:
@@ -42,12 +48,18 @@ def log_rater_run(
     config_paths: list[Path],
     model: Any,
     tokenizer: Any,
-) -> str:
-    """Log everything about one trained rater and register its model. Returns the run id."""
-    with mlflow.start_run(run_name=spec.model_name.rsplit(".", 1)[-1]) as run:
+    training_batch: str,
+) -> tuple[str, str]:
+    """Log everything about one trained rater and its tagged model, without registering it.
+
+    ``training_batch`` ties together the raters one notebook run trained, so they can be promoted
+    as a set. Returns the run id and the logged model's id.
+    """
+    with mlflow.start_run(run_name=spec.name) as run:
         mlflow.log_params(
             {
                 "condition": config.condition,
+                "training_batch": training_batch,
                 "rater_index": spec.index,
                 "partition_id": spec.partition_id,
                 "table": config.table,
@@ -67,11 +79,17 @@ def log_rater_run(
             log_table_input(spark, settings, dataset)
         mlflow.log_metrics({f"validation.{name}": value for name, value in metrics.items()})
         mlflow.log_metric("rows.training", training_rows)
-        mlflow.transformers.log_model(
+        model_info = mlflow.transformers.log_model(
             transformers_model={"model": model, "tokenizer": tokenizer},
             name="model",
             task="text-classification",
-            registered_model_name=spec.model_name,
+            tags={
+                RATER_TAG: spec.name,
+                CONDITION_TAG: config.condition,
+                BATCH_TAG: training_batch,
+            },
         )
+    if model_info.model_id is None:
+        raise RuntimeError(f"MLflow returned no model id for {spec.name}")
     require_git_commit(run.info.run_id)
-    return run.info.run_id
+    return run.info.run_id, model_info.model_id
