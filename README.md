@@ -116,7 +116,7 @@ How the partitions work:
 
 ### Promoting raters
 
-Review a batch's validation metrics, then run `notebooks/05_promote.py` to promote it. It registers each rater as `diverse_raters.models.rater_<condition>_<i>` and points the `champion` alias at the new version. The alias names the version that gets scored.
+Review a batch's validation metrics, then run `notebooks/05_promote.py` to promote it. It registers each rater as `diverse_raters.models.rater_<condition>_<i>` and points the scoring alias (see `conf/scoring.yaml` below) at the new version. The alias names the version that gets scored.
 
 - A batch is promoted whole, one condition at a time. It must hold exactly the config's raters, or the notebook fails before registering anything, so a condition's champions never come from different runs.
 - Leave the `training_batch` widget blank to promote the newest batch, or give the batch id `04_raters` printed.

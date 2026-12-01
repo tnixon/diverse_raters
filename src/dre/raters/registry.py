@@ -1,4 +1,4 @@
-"""MLflow edge: find logged rater models by their tags, and register them under the champion alias.
+"""MLflow edge: find logged rater models by their tags, and register them under the scoring alias.
 
 Needs a tracking server, so it is not unit-tested. Which models to promote is decided by the pure
 ``promotion`` module.
@@ -15,9 +15,6 @@ from dre.raters.config import RaterSpec
 from dre.raters.promotion import Candidate, promote_batch
 from dre.raters.tracking import BATCH_TAG, CONDITION_TAG, RATER_TAG
 from dre.settings import Settings
-
-# The alias naming the registered version of each rater that gets scored.
-CHAMPION_ALIAS = "champion"
 
 # What MLflow reports when a registered model has no such alias: the first promotion of a rater.
 NO_SUCH_ALIAS_ERROR_CODE = "RESOURCE_DOES_NOT_EXIST"
@@ -68,9 +65,7 @@ class MlflowRegistry:
         self._client.delete_registered_model_alias(model_name, alias)
 
 
-def promote(
-    specs: Sequence[RaterSpec], model_ids: Mapping[str, str], alias: str = CHAMPION_ALIAS
-) -> dict[str, int]:
+def promote(specs: Sequence[RaterSpec], model_ids: Mapping[str, str], alias: str) -> dict[str, int]:
     """Register each rater's logged model and point ``alias`` at the new versions, all or nothing.
 
     ``model_ids`` maps rater name to logged-model id and must already be validated as a complete
