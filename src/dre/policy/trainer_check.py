@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from dre.policy.comparison import chat_messages, lexical_similarity
+from dre.policy.comparison import CHAT_TEMPLATE_KWARGS, chat_messages, lexical_similarity
 from dre.policy.config import PolicyComparisonConfig
 from dre.policy.generation import peak_gpu_memory_gb, release_gpu_memory, reset_peak_gpu_memory
 
@@ -56,6 +56,9 @@ def _train_one_step(
             num_generations=check.num_generations,
             max_completion_length=config.generation.max_new_tokens,
             temperature=config.generation.temperature,
+            top_p=config.generation.top_p,
+            top_k=config.generation.top_k,
+            chat_template_kwargs=CHAT_TEMPLATE_KWARGS,
             model_init_kwargs={"dtype": "bfloat16"},
             seed=config.seed,
             save_strategy="no",

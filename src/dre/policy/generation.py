@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from dre.policy.comparison import Rewrite, is_truncated
+from dre.policy.comparison import CHAT_TEMPLATE_KWARGS, Rewrite, is_truncated
 from dre.policy.config import GenerationSettings
 
 _BYTES_PER_GB = 1024**3
@@ -83,9 +83,8 @@ def generate_rewrites(
         do_sample=True, eos_token_id=eos_ids, pad_token_id=pad_id, **settings.model_dump()
     )
     prompts = [
-        # Templates without a thinking mode ignore the flag.
         tokenizer.apply_chat_template(
-            conversation, tokenize=False, add_generation_prompt=True, enable_thinking=False
+            conversation, tokenize=False, add_generation_prompt=True, **CHAT_TEMPLATE_KWARGS
         )
         for conversation in conversations
     ]
