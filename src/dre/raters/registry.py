@@ -1,4 +1,4 @@
-"""MLflow edge: find logged rater models by their tags, and register them under the scoring alias.
+"""MLflow edge: find logged rater models, register them under the scoring alias, and load them.
 
 Needs a tracking server, so it is not unit-tested. Which models to promote is decided by the pure
 ``promotion`` module.
@@ -7,11 +7,12 @@ Needs a tracking server, so it is not unit-tested. Which models to promote is de
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 import mlflow
 from mlflow.exceptions import MlflowException
 
-from dre.raters.config import RaterSpec
+from dre.raters.config import RaterSpec, ResolvedRater
 from dre.raters.promotion import Candidate, promote_batch
 from dre.raters.tracking import BATCH_TAG, CONDITION_TAG, RATER_TAG
 from dre.settings import Settings
@@ -69,7 +70,34 @@ def promote(specs: Sequence[RaterSpec], model_ids: Mapping[str, str], alias: str
     """Register each rater's logged model and point ``alias`` at the new versions, all or nothing.
 
     ``model_ids`` maps rater name to logged-model id and must already be validated as a complete
-    batch. Registering does not change a model's id, so scores cached against it stay valid.
-    Returns the registered version of each rater.
+    batch. Returns the registered version of each rater.
     """
     return promote_batch(MlflowRegistry(), specs, model_ids, alias)
+
+
+def resolve_champion(spec: RaterSpec, alias: str, max_length: int) -> ResolvedRater:
+    """The registered version ``alias`` points at now."""
+    version = mlflow.MlflowClient().get_model_version_by_alias(spec.model_name, alias)
+    if not version.model_id:
+        raise ValueError(f"{spec.model_name} version {version.version} has no logged model id")
+    return ResolvedRater(
+        name=spec.name,
+        model_name=spec.model_name,
+        model_version=int(version.version),
+        model_id=version.model_id,
+        max_length=max_length,
+    )
+
+
+def load_rater(rater: ResolvedRater) -> tuple[Any, Any]:
+    """The model, on the GPU if there is one, and tokenizer of a resolved version.
+
+    Loaded by version number, so moving the alias mid-run cannot mix versions.
+    """
+    import torch
+
+    components = mlflow.transformers.load_model(
+        f"models:/{rater.model_name}/{rater.model_version}", return_type="components"
+    )
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    return components["model"].to(device), components["tokenizer"]

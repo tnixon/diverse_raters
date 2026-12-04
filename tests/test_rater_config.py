@@ -9,6 +9,7 @@ from dre.raters.config import (
     load_evaluation_config,
     load_rater_config,
     load_scoring_config,
+    report_groups,
 )
 from dre.settings import Settings
 
@@ -106,3 +107,14 @@ def test_invalid_scoring_configs_are_rejected(changes):
     valid = {"rater_configs": ["random.yaml"], "chunk_size": 10, "alias": "champion"}
     with pytest.raises(ValidationError):
         ScoringConfig.model_validate({**valid, **changes})
+
+
+def test_report_groups_hold_each_conditions_raters_but_never_the_trusted_one():
+    heldout = config(condition="heldout", table="jigsaw_heldout_annotators", partitions=None)
+    groups = report_groups([config(), heldout], Settings())
+    assert groups == {"random": ["rater_random_0", "rater_random_1", "rater_random_2"]}
+
+
+def test_two_configs_of_one_condition_are_rejected():
+    with pytest.raises(ValueError, match="unique"):
+        report_groups([config(), config()], Settings())
