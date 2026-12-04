@@ -11,7 +11,6 @@ import pandas as pd
 
 from dre.data.splits import hash_unit, normalize_text
 
-
 # Generation and the trainer check must render prompts alike. Templates without a thinking mode
 # ignore the flag.
 CHAT_TEMPLATE_KWARGS = {"enable_thinking": False}
