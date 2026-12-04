@@ -16,12 +16,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Rater training only. Databricks serverless GPU provides torch, so CI and local dev skip these.
+# GPU work only. Databricks serverless GPU provides torch, so CI and local dev skip these.
 train = [
     "torch",
-    "transformers",
+    # 5.2 is the first release that knows the Qwen3.5 policy candidates.
+    "transformers>=5.2",
     "accelerate",
     "sentencepiece",
+    "trl>=1.19",
+    "peft>=0.18",
 ]
 
 [dependency-groups]
@@ -64,7 +67,16 @@ warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
 # Databricks provides pyspark at runtime, so it is not a dependency; kagglehub ships no types.
-module = ["pyspark.*", "kagglehub.*", "torch.*", "transformers.*", "sklearn.*"]
+module = [
+    "pyspark.*",
+    "kagglehub.*",
+    "torch.*",
+    "transformers.*",
+    "sklearn.*",
+    "datasets.*",
+    "peft.*",
+    "trl.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
