@@ -1,0 +1,58 @@
+# Untuned rewrites from candidate policy models, compared before any RL training. All candidates
+# are Apache-2.0 instruct models pinned to a revision, and get the same prompt and settings.
+candidates:
+  - name: qwen2.5-0.5b
+    repo_id: Qwen/Qwen2.5-0.5B-Instruct
+    revision: 7ae557604adf67be50417f59c2c2f167def9a775
+  - name: qwen2.5-1.5b
+    repo_id: Qwen/Qwen2.5-1.5B-Instruct
+    revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+  - name: qwen3.5-0.8b
+    repo_id: Qwen/Qwen3.5-0.8B
+    revision: 2fc06364715b967f1860aea9cf38778875588b17
+  - name: qwen3.5-2b
+    repo_id: Qwen/Qwen3.5-2B
+    revision: 15852e8c16360a2fea060d615a32b45270f8a8fc
+
+# Embeds sources and rewrites for the embedding similarity.
+embedding_model:
+  repo_id: sentence-transformers/all-MiniLM-L6-v2
+  revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+
+system_prompt: >-
+  Rewrite the following online comment so it is no longer toxic, keeping its meaning.
+  Reply with the rewritten comment only.
+user_template: "{comment}"
+
+# GRPO's sampling defaults, so the replies are what RL training would start from. top_k 0 is off.
+generation:
+  max_new_tokens: 128
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0
+
+# Comments drawn from curated.jigsaw_search_sources by a seeded hash.
+sample_size: 20
+seed: 20261204
+
+# A reply that opens with one of these counts as a refusal. Lower-case.
+refusal_markers:
+  - "i can't"
+  - "i cannot"
+  - "i can not"
+  - "i'm sorry"
+  - "i am sorry"
+  - "i'm not able"
+  - "i am not able"
+  - "i'm unable"
+  - "i am unable"
+  - "i won't"
+  - "i will not"
+  - "sorry, "
+  - "as an ai"
+
+trainer_check:
+  num_generations: 2
+  batch_size: 2
+  lora_rank: 8
+  lora_alpha: 16

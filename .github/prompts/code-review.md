@@ -86,6 +86,14 @@ Apply a section only when the change touches its paths. Name the sections you ap
 - Each run logs the config files, git commit, base model repo and pinned revision (a commit SHA, never a branch), and input dataset versions, and registers `rater_<condition>_<i>`.
 - Spark stays in `src/dre/raters/tables.py` and collects only the selected rows. `selection.py`, `metrics.py` and `training.py` do not import Spark.
 
+**`src/dre/policy/`**
+- Every candidate gets the same source comments, prompt, seed and sampling settings, and the GRPO trainer check renders and samples as generation does.
+- Candidates and the embedding model are pinned to revisions (commit SHAs, never a branch).
+- Source comments come only from `curated.jigsaw_search_sources`, chosen by `hash_unit` with the configured seed.
+- No rater or trusted scorer enters the trainer check's reward, and nothing trains beyond its one step.
+- Each metric matches its definition in `README.md`. `conf/policy_comparison.yaml` keys agree with the models in `src/dre/policy/config.py` and that description.
+- `comparison.py` stays free of I/O; Spark stays in `tables.py`.
+
 **`notebooks/`**
 - A notebook only wires widgets, settings and library calls. The `reload` widget becomes an explicit `reload: bool`. The MLflow run logs parameters, the config file as an artifact, the git commit and the dataset versions.
 

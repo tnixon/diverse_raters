@@ -14,7 +14,7 @@ from dre.settings import Settings
 
 
 class BaseModelConfig(BaseModel):
-    """A pretrained encoder, pinned to a revision so reruns start from the same weights."""
+    """A pretrained model, pinned to a revision so reruns start from the same weights."""
 
     model_config = ConfigDict(frozen=True)
 

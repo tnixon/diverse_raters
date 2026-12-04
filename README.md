@@ -135,10 +135,20 @@ Every candidate is scored by every rater. `notebooks/06_scores.py` scores `curat
 - An m-of-n draw ranks the raters by a seeded hash of a key, such as the source comment, and keeps the lowest m. Each key gets the same uniform m-subset on every run, regardless of the order the raters are listed in. The draw returns the mean and the population standard deviation of the drawn scores.
 - The validation report measures each rater alone, and each group of raters as the mean of its members, with the correlation between each pair in a group. The held-out rater is in no group, so it is never averaged into a mean.
 
+## Policy model comparison
+
+`notebooks/07_policy_comparison.py` gathers the evidence for choosing the policy model. It does not choose. Run it on Databricks serverless GPU after `02_splits`, with the `train` extra installed.
+
+- `conf/policy_comparison.yaml` names the candidates (pinned to revisions), the prompt, the sampling settings, the sample size, the seed, and the refusal phrases.
+- Every candidate rewrites the same sample of `curated.jigsaw_search_sources`, chosen by a seeded hash of the normalized text. Each samples one reply per comment, with its own generation defaults replaced by the configured ones.
+- Per model: the share of refusals (a reply opening with a refusal phrase) or copies of the source, the share of empty or truncated replies, mean similarity to the source (a character-level ratio and a sentence-embedding cosine), mean length ratio, generation time, and peak GPU memory. These are rough, so read the rewrites too.
+- Each candidate takes one step in TRL's GRPO trainer with LoRA, on text only, with a stand-in reward. No rater is involved. A failure is logged with its error and the other candidates still run.
+- Everything goes to one MLflow run, including the rewrites as `rewrites.json`. No table is written.
+
 ## Layout
 
 ```
-src/dre/       library code (settings, data stage, raters)
+src/dre/       library code (settings, data stage, raters, policy)
 conf/          experiment configs
 notebooks/     thin Databricks notebooks
 tests/         unit tests (no network, no paid API calls)
@@ -148,7 +158,7 @@ PREDICTIONS.md pre-registered predictions
 
 ## Open design decisions
 
-- Which small instruction-tuned model is the policy, and which GRPO-style RL library trains it.
+- Which small instruction-tuned model is the policy. The RL library is TRL's GRPO trainer; see [Policy model comparison](#policy-model-comparison) for the evidence on candidates.
 - Where the annotator split comes from. For now it is a hash of the worker id, with the fraction set from the annotator profile; stratifying by annotation volume is possible if the profile shows a few heavy workers dominate.
 - Whether the search source comments should also be spread across clusters. Clusters do not exist until stage 3, so this would be a re-selection with a new table version.
 - Whether to add the Specialized Rater Pools dataset. Left out for now; the split tables can take it as a new `source`.
