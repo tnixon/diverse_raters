@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from dre.data import JIGSAW_TRAIN
+from dre.data import JIGSAW_HELDOUT_ANNOTATORS, JIGSAW_TRAIN
 from dre.settings import Settings
 
 
@@ -96,6 +97,34 @@ class RaterConfig(BaseModel):
         ]
 
 
+class ResolvedRater(BaseModel):
+    """The exact registered model version that scores for a rater."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    model_name: str
+    model_version: int
+    model_id: str
+    max_length: int
+
+
+def report_groups(configs: Sequence[RaterConfig], settings: Settings) -> dict[str, list[str]]:
+    """Rater names averaged together in the report, by condition.
+
+    Raters trained on held-out annotators are trusted scorers, so they are in no group and never
+    enter a mean with the raters a policy is trained against.
+    """
+    conditions = [config.condition for config in configs]
+    if len(set(conditions)) != len(conditions):
+        raise ValueError(f"conditions must be unique, got {conditions}")
+    return {
+        config.condition: [spec.name for spec in config.raters(settings)]
+        for config in configs
+        if config.table != JIGSAW_HELDOUT_ANNOTATORS
+    }
+
+
 class EvaluationConfig(BaseModel):
     """Thresholds shared by every rater, so matched competence is measured one way."""
 
@@ -106,7 +135,7 @@ class EvaluationConfig(BaseModel):
 
 
 class ScoringConfig(BaseModel):
-    """Which raters score a table of texts, how many texts go to the cache at a time."""
+    """Which raters score a table of texts, and how many texts go to the cache at a time."""
 
     model_config = ConfigDict(frozen=True)
 

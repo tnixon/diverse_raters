@@ -1,7 +1,8 @@
-"""MLflow edge: log one rater's config, inputs, metrics and model. Registering is a later choice."""
+"""MLflow edge: log rater training runs and scoring runs. Registering is a later choice."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -9,7 +10,8 @@ import mlflow
 
 from dre.data import COMMENT_PARTITIONS, JIGSAW_VALIDATION, RegisteredDataset
 from dre.data.registration import log_table_input, require_git_commit
-from dre.raters.config import RaterConfig, RaterSpec
+from dre.raters.config import RaterConfig, RaterSpec, ResolvedRater
+from dre.raters.scores import SCORES_TABLE
 from dre.settings import Settings
 
 if TYPE_CHECKING:
@@ -19,12 +21,17 @@ if TYPE_CHECKING:
 TRAINING_CONTEXT = "training"
 VALIDATION_CONTEXT = "validation"
 PARTITIONS_CONTEXT = "partitions"
+SCORES_CONTEXT = "scores"
 
 # Tags on every logged rater model. Promotion finds a condition's candidates and groups them into
 # one training batch by these, so they are the contract between training and promotion.
 RATER_TAG = "rater"
 CONDITION_TAG = "condition"
 BATCH_TAG = "training_batch"
+
+# Training settings are logged as run params under this prefix. Scoring reads them back, so a
+# model is scored with the settings it was trained with.
+TRAINING_PARAM_PREFIX = "training."
 
 
 def _input_datasets(settings: Settings, config: RaterConfig) -> list[RegisteredDataset]:
@@ -68,7 +75,7 @@ def log_rater_run(
                 "base_model": config.base_model.repo_id,
                 "base_model_revision": config.base_model.revision,
                 **{
-                    f"training.{name}": value
+                    f"{TRAINING_PARAM_PREFIX}{name}": value
                     for name, value in config.training.model_dump().items()
                 },
             }
@@ -93,3 +100,38 @@ def log_rater_run(
         raise RuntimeError(f"MLflow returned no model id for {spec.name}")
     require_git_commit(run.info.run_id)
     return run.info.run_id, model_info.model_id
+
+
+def log_scoring_params(
+    raters: Sequence[ResolvedRater], alias: str, chunk_size: int, config_paths: Sequence[Path]
+) -> None:
+    """Log what the active scoring run is about to score with."""
+    mlflow.log_params(
+        {
+            "alias": alias,
+            "chunk_size": chunk_size,
+            **{
+                f"{rater.name}.{field}": value
+                for rater in raters
+                for field, value in rater.model_dump(exclude={"name"}).items()
+            },
+        }
+    )
+    for path in config_paths:
+        mlflow.log_artifact(str(path))
+
+
+def log_scoring_results(
+    spark: SparkSession,
+    settings: Settings,
+    appended: Mapping[str, int],
+    report: Mapping[str, float],
+) -> None:
+    """Log the active scoring run's inputs, as they stand after scoring, and its metrics."""
+    for dataset in (
+        RegisteredDataset(settings.schemas.curated, JIGSAW_VALIDATION, VALIDATION_CONTEXT, ""),
+        RegisteredDataset(settings.schemas.results, SCORES_TABLE, SCORES_CONTEXT, ""),
+    ):
+        log_table_input(spark, settings, dataset)
+    mlflow.log_metrics({f"rows.appended.{rater}": count for rater, count in appended.items()})
+    mlflow.log_metrics(dict(report))

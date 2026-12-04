@@ -124,10 +124,14 @@ Review a batch's validation metrics, then run `notebooks/05_promote.py` to promo
 
 ### Scoring
 
-Every candidate is scored by every rater. The pure parts of that live in `src/dre/raters/`; the scoring notebook and the `results.scores` table follow in a later PR.
+Every candidate is scored by every rater. `notebooks/06_scores.py` scores `curated.jigsaw_validation` with the champion of every configured rater and logs the validation report to MLflow. Run it on serverless GPU with the same extra as `04_raters`, after promoting each condition.
 
 - `conf/scoring.yaml` names the rater configs that score texts (`rater_configs`, files in `conf/raters/`), how many texts are written to the cache per step (`chunk_size`), and the Unity Catalog alias of the registered version that gets scored (`alias`, `champion`).
 - A text is identified by the SHA-256 of its exact, unnormalized text, so identical text is scored once by each model wherever it came from.
+- Each model truncates texts at the `max_length` its training run logged, so editing a rater config does not change how an existing model scores.
+- `results.scores` is an inference table with one row per scoring event: `text_id`, `rater`, `model_name`, `model_version` (the registered MLflow version), `model_id` (the logged model), `score`, `scored_at`, and `scoring_run_id` (the MLflow run that wrote it). The text itself is not stored.
+- The table is append-only, with change data feed on. There is no `reload` and nothing is deleted. A run skips each (`text_id`, `model_id`) already present, so a newly trained model adds rows next to the old model's, while promoting the same model again adds none. A row's `model_name` and `model_version` say which registered version scored it.
+- Readers filter to the logged models they want. A retried or concurrent run can write a key twice; the latest `scored_at` counts. `wide_scores` applies both rules and fails unless every text has a score from every rater.
 - An m-of-n draw ranks the raters by a seeded hash of a key, such as the source comment, and keeps the lowest m. Each key gets the same uniform m-subset on every run, regardless of the order the raters are listed in. The draw returns the mean and the population standard deviation of the drawn scores.
 - The validation report measures each rater alone, and each group of raters as the mean of its members, with the correlation between each pair in a group. The held-out rater is in no group, so it is never averaged into a mean.
 
