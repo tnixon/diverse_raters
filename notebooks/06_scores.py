@@ -47,9 +47,7 @@ from dre.raters.registry import resolve_champion
 from dre.raters.tables import collect_validation
 
 raters = [
-    resolve_champion(spec, scoring.alias)
-    for config in configs
-    for spec in config.raters(settings)
+    resolve_champion(spec, scoring.alias) for config in configs for spec in config.raters(settings)
 ]
 validation = collect_validation(spark, settings)
 texts = validation.rename(columns={"comment_text": "text"})
