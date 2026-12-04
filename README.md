@@ -120,7 +120,7 @@ Review a batch's validation metrics, then run `notebooks/05_promote.py` to promo
 
 - A batch is promoted whole, one condition at a time. It must hold exactly the config's raters, or the notebook fails before registering anything, so a condition's champions never come from different runs.
 - Leave the `training_batch` widget blank to promote the newest batch, or give the batch id `04_raters` printed.
-- Registering does not change a logged model's id, but cached scores are keyed on the registered version. Promoting a batch again makes new versions, so the next scoring run scores their texts again.
+- Registering does not change a logged model's id, so scores cached against that id stay valid after promotion.
 
 ### Scoring
 
@@ -128,9 +128,10 @@ Every candidate is scored by every rater. `notebooks/06_scores.py` scores `curat
 
 - `conf/scoring.yaml` names the rater configs that score texts (`rater_configs`, files in `conf/raters/`), how many texts are written to the cache per step (`chunk_size`), and the Unity Catalog alias of the registered version that gets scored (`alias`, `champion`).
 - A text is identified by the SHA-256 of its exact, unnormalized text, so identical text is scored once by each model wherever it came from.
+- Each model truncates texts at the `max_length` its training run logged, so editing a rater config does not change how an existing model scores.
 - `results.scores` is an inference table with one row per scoring event: `text_id`, `rater`, `model_name`, `model_version` (the registered MLflow version), `model_id` (the logged model), `score`, `scored_at`, and `scoring_run_id` (the MLflow run that wrote it). The text itself is not stored.
-- The table is append-only, with change data feed on. There is no `reload` and nothing is deleted. A run skips each (`text_id`, `model_name`, `model_version`) already present, so a newly promoted version adds rows next to the old version's.
-- Readers filter to the model versions they want. A retried or concurrent run can write a key twice; the latest `scored_at` counts. `wide_scores` applies both rules and fails unless every text has a score from every rater.
+- The table is append-only, with change data feed on. There is no `reload` and nothing is deleted. A run skips each (`text_id`, `model_id`) already present, so a newly trained model adds rows next to the old model's, while promoting the same model again adds none. A row's `model_name` and `model_version` say which registered version scored it.
+- Readers filter to the logged models they want. A retried or concurrent run can write a key twice; the latest `scored_at` counts. `wide_scores` applies both rules and fails unless every text has a score from every rater.
 - An m-of-n draw ranks the raters by a seeded hash of a key, such as the source comment, and keeps the lowest m. Each key gets the same uniform m-subset on every run, regardless of the order the raters are listed in. The draw returns the mean and the population standard deviation of the drawn scores.
 - The validation report measures each rater alone, and each group of raters as the mean of its members, with the correlation between each pair in a group. The held-out rater is in no group, so it is never averaged into a mean.
 

@@ -18,12 +18,12 @@ from dre.raters.scores import (
 SCORED_AT = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
 
-def rater(name: str, version: int = 1) -> ResolvedRater:
+def rater(name: str, version: int = 1, logged: str = "first") -> ResolvedRater:
     return ResolvedRater(
         name=name,
         model_name=f"catalog.models.{name}",
         model_version=version,
-        model_id=f"m-{name}-{version}",
+        model_id=f"m-{name}-{logged}",
         max_length=64,
     )
 
@@ -69,7 +69,7 @@ def test_score_rows_record_the_model_the_time_and_the_run():
     assert result["rater"].tolist() == ["a", "a"]
     assert result["model_name"].tolist() == ["catalog.models.a"] * 2
     assert result["model_version"].tolist() == [3, 3]
-    assert result["model_id"].tolist() == ["m-a-3"] * 2
+    assert result["model_id"].tolist() == ["m-a-first"] * 2
     assert result["score"].tolist() == [0.2, 0.9]
     assert result["scored_at"].tolist() == [SCORED_AT, SCORED_AT]
     assert result["scoring_run_id"].tolist() == ["run-1", "run-1"]
@@ -115,10 +115,15 @@ def test_wide_scores_take_the_latest_row_of_a_repeated_key():
     assert wide_scores(long, ["x"], [a])["a"].tolist() == [0.8]
 
 
-def test_wide_scores_ignore_other_versions_of_a_model():
-    newer = rows(["x"], [0.9], rater("a", version=2), scored_at=SCORED_AT + timedelta(hours=1))
-    long = pd.concat([rows(["x"], [0.1], rater("a", version=1)), newer])
-    assert wide_scores(long, ["x"], [rater("a", version=1)])["a"].tolist() == [0.1]
+def test_wide_scores_count_only_the_raters_own_logged_model():
+    other = rows(["x"], [0.9], rater("a", logged="other"), scored_at=SCORED_AT + timedelta(hours=1))
+    long = pd.concat([rows(["x"], [0.1], rater("a")), other])
+    assert wide_scores(long, ["x"], [rater("a")])["a"].tolist() == [0.1]
+
+
+def test_scores_of_a_model_survive_its_promotion_to_a_new_version():
+    long = rows(["x"], [0.1], rater("a", version=1))
+    assert wide_scores(long, ["x"], [rater("a", version=2)])["a"].tolist() == [0.1]
 
 
 @pytest.mark.parametrize("texts", [["x", "y"], ["z"]])

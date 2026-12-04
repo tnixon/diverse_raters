@@ -14,7 +14,12 @@ from mlflow.exceptions import MlflowException
 
 from dre.raters.config import RaterSpec, ResolvedRater
 from dre.raters.promotion import Candidate, promote_batch
-from dre.raters.tracking import BATCH_TAG, CONDITION_TAG, RATER_TAG
+from dre.raters.tracking import (
+    BATCH_TAG,
+    CONDITION_TAG,
+    RATER_TAG,
+    TRAINING_PARAM_PREFIX,
+)
 from dre.settings import Settings
 
 # What MLflow reports when a registered model has no such alias: the first promotion of a rater.
@@ -70,12 +75,25 @@ def promote(specs: Sequence[RaterSpec], model_ids: Mapping[str, str], alias: str
     """Register each rater's logged model and point ``alias`` at the new versions, all or nothing.
 
     ``model_ids`` maps rater name to logged-model id and must already be validated as a complete
-    batch. Returns the registered version of each rater.
+    batch. Registering does not change a model's id, so scores cached against it stay valid.
+    Returns the registered version of each rater.
     """
     return promote_batch(MlflowRegistry(), specs, model_ids, alias)
 
 
-def resolve_champion(spec: RaterSpec, alias: str, max_length: int) -> ResolvedRater:
+def _trained_max_length(model_id: str) -> int:
+    """The truncation length of the run that trained the model, whatever the config says now."""
+    run_id = mlflow.get_logged_model(model_id).source_run_id
+    if not run_id:
+        raise ValueError(f"logged model {model_id} has no training run")
+    param = f"{TRAINING_PARAM_PREFIX}max_length"
+    params = mlflow.get_run(run_id).data.params
+    if param not in params:
+        raise ValueError(f"training run {run_id} of model {model_id} has no {param} param")
+    return int(params[param])
+
+
+def resolve_champion(spec: RaterSpec, alias: str) -> ResolvedRater:
     """The registered version ``alias`` points at now."""
     version = mlflow.MlflowClient().get_model_version_by_alias(spec.model_name, alias)
     if not version.model_id:
@@ -85,7 +103,7 @@ def resolve_champion(spec: RaterSpec, alias: str, max_length: int) -> ResolvedRa
         model_name=spec.model_name,
         model_version=int(version.version),
         model_id=version.model_id,
-        max_length=max_length,
+        max_length=_trained_max_length(version.model_id),
     )
 
 

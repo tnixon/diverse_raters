@@ -18,7 +18,7 @@ from dre.raters.scores import SCORE_COLUMNS, SCORES_TABLE
 from dre.settings import Settings
 
 if TYPE_CHECKING:
-    from pyspark.sql import Column, SparkSession
+    from pyspark.sql import Column, DataFrame, SparkSession
 
 SCHEMA = (
     "text_id STRING, rater STRING, model_name STRING, model_version INT, model_id STRING, "
@@ -32,9 +32,13 @@ def _table_name(settings: Settings) -> str:
 
 
 def _scored_by(rater: ResolvedRater) -> Column:
-    return (F.col("model_name") == rater.model_name) & (
-        F.col("model_version") == rater.model_version
-    )
+    return F.col("model_id") == rater.model_id
+
+
+def _rows_for_texts(spark: SparkSession, settings: Settings, text_ids: Sequence[str]) -> DataFrame:
+    # A join, not an ``isin`` list: a table of texts can be far too long for literals.
+    wanted = spark.createDataFrame(pd.DataFrame({"text_id": sorted(set(text_ids))}))
+    return spark.table(_table_name(settings)).join(wanted, "text_id", "left_semi")
 
 
 def ensure_scores_table(spark: SparkSession, settings: Settings) -> None:
@@ -44,9 +48,11 @@ def ensure_scores_table(spark: SparkSession, settings: Settings) -> None:
     )
 
 
-def scored_text_ids(spark: SparkSession, settings: Settings, rater: ResolvedRater) -> set[str]:
-    """Ids of the texts this model version has already scored."""
-    scored = spark.table(_table_name(settings)).filter(_scored_by(rater))
+def scored_text_ids(
+    spark: SparkSession, settings: Settings, rater: ResolvedRater, text_ids: Sequence[str]
+) -> set[str]:
+    """Which of these texts the rater's model has already scored."""
+    scored = _rows_for_texts(spark, settings, text_ids).filter(_scored_by(rater))
     return set(scored.select("text_id").distinct().toPandas()["text_id"])
 
 
@@ -64,12 +70,9 @@ def read_scores(
     raters: Sequence[ResolvedRater],
     text_ids: Sequence[str],
 ) -> pd.DataFrame:
-    """Every row these model versions wrote for these texts."""
-    # A join, not an ``isin`` list: a table of texts can be far too long for literals.
-    wanted = spark.createDataFrame(pd.DataFrame({"text_id": sorted(set(text_ids))}))
+    """Every row these raters' models wrote for these texts."""
     return (
-        spark.table(_table_name(settings))
+        _rows_for_texts(spark, settings, text_ids)
         .filter(reduce(or_, (_scored_by(rater) for rater in raters)))
-        .join(wanted, "text_id", "left_semi")
         .toPandas()
     )

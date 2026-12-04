@@ -37,9 +37,10 @@ def score_texts(
     A rater with nothing left to score is not loaded.
     """
     ensure_scores_table(spark, settings)
+    requested = texts_to_score(texts, cached_ids=set())["text_id"].tolist()
     appended: dict[str, int] = {}
     for rater in raters:
-        remaining = texts_to_score(texts, scored_text_ids(spark, settings, rater))
+        remaining = texts_to_score(texts, scored_text_ids(spark, settings, rater, requested))
         appended[rater.name] = len(remaining)
         if remaining.empty:
             continue

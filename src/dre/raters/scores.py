@@ -22,8 +22,9 @@ SCORE_COLUMNS = [
     "scored_at",
     "scoring_run_id",
 ]
-# A text is scored once per model version. Retried or concurrent runs can still append a key twice.
-CACHE_KEY = ["text_id", "model_name", "model_version"]
+# A text is scored once per logged model, however often that model is registered. Retried or
+# concurrent runs can still append a key twice.
+CACHE_KEY = ["text_id", "model_id"]
 
 
 def text_id(text: str) -> str:
@@ -85,16 +86,13 @@ def wide_scores(
 ) -> pd.DataFrame:
     """One row per requested text id, in order, and one column per rater.
 
-    Only rows of each rater's own model version count, and a key written more than once
+    Only rows of each rater's own logged model count, and a key written more than once
     takes its latest row. Raises unless every text has a score from every rater.
     """
     latest = long.sort_values("scored_at", kind="stable").drop_duplicates(CACHE_KEY, keep="last")
     columns: dict[str, np.ndarray] = {}
     for rater in raters:
-        own = latest[
-            (latest["model_name"] == rater.model_name)
-            & (latest["model_version"] == rater.model_version)
-        ]
+        own = latest[latest["model_id"] == rater.model_id]
         column = own.set_index("text_id")["score"].reindex(list(text_ids))
         if column.isna().any():
             raise ValueError(f"{column.isna().sum()} texts have no score from {rater.name}")

@@ -10,8 +10,7 @@
 # MAGIC   batch, or paste the batch id `04_raters` printed.
 # MAGIC - A batch is promoted whole. If it lacks a rater of the config, or holds one twice, the
 # MAGIC   notebook fails before registering anything.
-# MAGIC - Cached scores are keyed on the registered version, so promoting a batch again means the
-# MAGIC   next scoring run scores its texts again.
+# MAGIC - Registering does not change a model's id, so scores already cached for it stay valid.
 # MAGIC - The cell that registers is the last but one. Everything before it only reads.
 
 # COMMAND ----------

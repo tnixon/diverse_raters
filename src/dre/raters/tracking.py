@@ -29,6 +29,10 @@ RATER_TAG = "rater"
 CONDITION_TAG = "condition"
 BATCH_TAG = "training_batch"
 
+# Training settings are logged as run params under this prefix. Scoring reads them back, so a
+# model is scored with the settings it was trained with.
+TRAINING_PARAM_PREFIX = "training."
+
 
 def _input_datasets(settings: Settings, config: RaterConfig) -> list[RegisteredDataset]:
     curated = settings.schemas.curated
@@ -71,7 +75,7 @@ def log_rater_run(
                 "base_model": config.base_model.repo_id,
                 "base_model_revision": config.base_model.revision,
                 **{
-                    f"training.{name}": value
+                    f"{TRAINING_PARAM_PREFIX}{name}": value
                     for name, value in config.training.model_dump().items()
                 },
             }

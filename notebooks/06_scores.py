@@ -7,7 +7,8 @@
 # MAGIC (`%pip install transformers accelerate sentencepiece`).
 # MAGIC
 # MAGIC - `results.scores` is an append-only inference table, so there is no `reload`. A text a
-# MAGIC   model version has already scored is skipped; a newly promoted version scores it again.
+# MAGIC   logged model has already scored is skipped; a newly trained model scores it again.
+# MAGIC - Each model truncates texts at the `max_length` its training run logged.
 # MAGIC - The held-out rater is reported alone and never enters a mean.
 
 # COMMAND ----------
@@ -46,14 +47,14 @@ from dre.raters.registry import resolve_champion
 from dre.raters.tables import collect_validation
 
 raters = [
-    resolve_champion(spec, scoring.alias, config.training.max_length)
+    resolve_champion(spec, scoring.alias)
     for config in configs
     for spec in config.raters(settings)
 ]
 validation = collect_validation(spark, settings)
 texts = validation.rename(columns={"comment_text": "text"})
 for rater in raters:
-    print(rater.name, rater.model_version, rater.model_id)
+    print(rater.name, rater.model_version, rater.model_id, rater.max_length)
 print(len(validation), "validation comments")
 
 # COMMAND ----------
