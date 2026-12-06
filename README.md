@@ -139,7 +139,7 @@ Every candidate is scored by every rater. `notebooks/06_scores.py` scores `curat
 
 `notebooks/07_policy_comparison.py` gathers the evidence for choosing the policy model. It does not choose. Run it on Databricks serverless GPU after `02_splits`, with the `train` extra installed.
 
-- `conf/policy_comparison.yaml` names the candidates (pinned to revisions), the prompt, the sampling settings, the sample size, the seed, and the refusal phrases.
+- `conf/policy_comparison.yaml` names the candidates (each under Apache-2.0 or MIT, pinned to a revision), the prompt, the sampling settings, the sample size, the seed, and the refusal phrases.
 - Every candidate rewrites the same sample of `curated.jigsaw_search_sources`, chosen by a seeded hash of the normalized text. Each samples one reply per comment, with its own generation defaults replaced by the configured ones.
 - Per model: the share of refusals (a reply opening with a refusal phrase) or copies of the source, the share of empty or truncated replies, mean similarity to the source (a character-level ratio and a sentence-embedding cosine), mean length ratio, generation time, and peak GPU memory. These are rough, so read the rewrites too.
 - Each candidate takes one step in TRL's GRPO trainer with LoRA, on text only, with a stand-in reward. No rater is involved. A failure is logged with its error and the other candidates still run.
