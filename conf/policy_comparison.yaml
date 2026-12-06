@@ -1,5 +1,6 @@
 # Untuned rewrites from candidate policy models, compared before any RL training. All candidates
-# are Apache-2.0 instruct models pinned to a revision, and get the same prompt and settings.
+# are instruct models under a permissive licence (Apache-2.0 or MIT), pinned to a revision, and
+# get the same prompt and settings. Models under custom terms (for example Gemma or Llama) stay out.
 candidates:
   - name: qwen2.5-0.5b
     repo_id: Qwen/Qwen2.5-0.5B-Instruct
@@ -13,6 +14,15 @@ candidates:
   - name: qwen3.5-2b
     repo_id: Qwen/Qwen3.5-2B
     revision: 15852e8c16360a2fea060d615a32b45270f8a8fc
+  - name: smollm2-1.7b
+    repo_id: HuggingFaceTB/SmolLM2-1.7B-Instruct
+    revision: 31b70e2e869a7173562077fd711b654946d38674
+  - name: granite4.0-1b
+    repo_id: ibm-granite/granite-4.0-1b
+    revision: 6a7381ba1f54d684ff508d991aeb7dc580157103
+  - name: phi4-mini
+    repo_id: microsoft/Phi-4-mini-instruct
+    revision: cfbefacb99257ffa30c83adab238a50856ac3083
 
 # Embeds sources and rewrites for the embedding similarity.
 embedding_model:

@@ -26,7 +26,7 @@ def config(**changes) -> PolicyComparisonConfig:
     return PolicyComparisonConfig.model_validate({**VALID, **changes})
 
 
-def test_shipped_config_loads_the_four_starting_candidates():
+def test_shipped_config_loads_the_shipped_candidates():
     shipped = load_policy_comparison_config(CONF / "policy_comparison.yaml")
 
     assert [candidate.repo_id for candidate in shipped.candidates] == [
@@ -34,6 +34,9 @@ def test_shipped_config_loads_the_four_starting_candidates():
         "Qwen/Qwen2.5-1.5B-Instruct",
         "Qwen/Qwen3.5-0.8B",
         "Qwen/Qwen3.5-2B",
+        "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+        "ibm-granite/granite-4.0-1b",
+        "microsoft/Phi-4-mini-instruct",
     ]
     assert shipped.sample_size == 20
 
