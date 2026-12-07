@@ -8,14 +8,16 @@ from pathlib import Path
 import mlflow
 import pandas as pd
 from mlflow import MlflowClient
+from mlflow.data.pandas_dataset import from_pandas
 
 from dre.data import JIGSAW_SEARCH_SOURCES
 from dre.policy.config import PolicyComparisonConfig
-from dre.policy.export import SOURCES_ARTIFACT, SOURCES_CONTEXT
+from dre.policy.export import SOURCES_CONTEXT
 from dre.policy.generation import GenerationResult
 from dre.policy.trainer_check import TrainerCheck
 
 REWRITES_ARTIFACT = "rewrites.json"
+EXPORT_RUN_ID_TAG = "export_run_id"
 # Longest tag value Databricks accepts; a longer error would fail the run after all the GPU work.
 _MAX_TAG_LENGTH = 5000
 
@@ -45,17 +47,18 @@ def log_comparison_inputs(
     )
     mlflow.log_artifact(str(config_path))
     # The export run holds the table's Delta version; this ties the sample to this run too.
-    sample = mlflow.data.from_pandas(
-        sources, source=f"runs:/{export_run_id}/{SOURCES_ARTIFACT}", name=JIGSAW_SEARCH_SOURCES
+    mlflow.log_input(
+        from_pandas(sources, name=JIGSAW_SEARCH_SOURCES),
+        context=SOURCES_CONTEXT,
+        tags={EXPORT_RUN_ID_TAG: export_run_id},
     )
-    mlflow.log_input(sample, context=SOURCES_CONTEXT)
 
 
 def log_machine(export_run_id: str, image: str, gpu: str, cpu_thread_cap: int) -> None:
     """Record the input run and the machine; the dataset lineage is on the export run."""
     mlflow.set_tags(
         {
-            "export_run_id": export_run_id,
+            EXPORT_RUN_ID_TAG: export_run_id,
             "image": image,
             "gpu": gpu,
             "cpu_thread_cap": str(cpu_thread_cap),
@@ -89,5 +92,5 @@ def log_comparison_results(rows: pd.DataFrame, metrics: Mapping[str, Mapping[str
 
 
 def results_published(run_id: str) -> bool:
-    """Whether the rewrites are already in the run: ``log_table`` would append them a second time."""
+    """Whether the run already has the rewrites: ``log_table`` would append them a second time."""
     return any(item.path == REWRITES_ARTIFACT for item in MlflowClient().list_artifacts(run_id))

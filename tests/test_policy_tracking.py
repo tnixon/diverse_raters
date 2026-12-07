@@ -9,6 +9,7 @@ import pytest
 
 from dre.policy.config import load_policy_comparison_config
 from dre.policy.tracking import (
+    EXPORT_RUN_ID_TAG,
     REWRITES_ARTIFACT,
     log_comparison_inputs,
     log_comparison_results,
@@ -37,7 +38,8 @@ def test_inputs_can_be_logged_again_on_a_resumed_run(run_id: str) -> None:
 
     run = mlflow.get_run(run_id)
     assert run.data.params["seed"] == str(config.seed)
-    assert len(run.inputs.dataset_inputs) == 1
+    [dataset_input] = run.inputs.dataset_inputs
+    assert {tag.key: tag.value for tag in dataset_input.tags}[EXPORT_RUN_ID_TAG] == "export"
     assert CONFIG_PATH.name in [item.path for item in mlflow.MlflowClient().list_artifacts(run_id)]
 
 
@@ -47,4 +49,5 @@ def test_published_results_are_detected_so_they_are_not_appended_twice(run_id: s
             log_comparison_results(ROWS, {"m": {"mean_length_ratio": 1.0}})
 
     assert results_published(run_id)
-    assert len(mlflow.load_table(REWRITES_ARTIFACT, run_ids=[run_id])) == len(ROWS)
+    table = mlflow.artifacts.load_dict(f"runs:/{run_id}/{REWRITES_ARTIFACT}")
+    assert len(table["data"]) == len(ROWS)
