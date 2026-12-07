@@ -137,13 +137,28 @@ Every candidate is scored by every rater. `notebooks/06_scores.py` scores `curat
 
 ## Policy model comparison
 
-`notebooks/07_policy_comparison.py` gathers the evidence for choosing the policy model. It does not choose. Run it on Databricks serverless GPU after `02_splits`, with the `train` extra installed.
+The comparison gathers the evidence for choosing the policy model. It does not choose. It runs in two parts after `02_splits`:
+
+1. `notebooks/07_policy_comparison.py` runs on Databricks (CPU serverless). It samples `curated.jigsaw_search_sources` and logs the sample, pinned to its Delta version, as the `policy_comparison_export` MLflow run. It prints that run's id.
+2. On a GPU machine, from a clean clone: `python -m dre.policy.run_comparison --export-run-id <id>`. See [Working on a kept pod](#working-on-a-kept-pod). The script refuses to run on a dirty tree or when the export was made with a different config.
 
 - `conf/policy_comparison.yaml` names the candidates (each under Apache-2.0 or MIT, pinned to a revision), the prompt, the sampling settings, the sample size, the seed, and the refusal phrases.
 - Every candidate rewrites the same sample of `curated.jigsaw_search_sources`, chosen by a seeded hash of the normalized text. Each samples one reply per comment, with its own generation defaults replaced by the configured ones.
 - Per model: the share of refusals (a reply opening with a refusal phrase) or copies of the source, the share of empty or truncated replies, mean similarity to the source (a character-level ratio and a sentence-embedding cosine), mean length ratio, generation time, and peak GPU memory. These are rough, so read the rewrites too.
 - Each candidate takes one step in TRL's GRPO trainer with LoRA, on text only, with a stand-in reward. No rater is involved. A failure is logged with its error and the other candidates still run.
-- Everything goes to one MLflow run, including the rewrites as `rewrites.json`. No table is written.
+- Everything goes to one `policy_comparison` MLflow run, including the rewrites as `rewrites.json`, the git commit, the export run id, the image tag and the GPU type. No table is written.
+- Each finished candidate is checkpointed under `$DRE_WORK_DIR/checkpoints/<key>`. A run killed part-way and started again with the same command resumes the same MLflow run and skips finished candidates.
+
+### Working on a kept pod
+
+GPU steps run on a rented Runpod machine. Data, MLflow tracking and the model registry stay on Databricks; the pod's network volume holds only the weight cache and checkpoints.
+
+1. Register your SSH key with Runpod before creating the pod.
+2. Create the pod with a pinned Runpod PyTorch image tag, a minimum CUDA version of 12.8, the network volume mounted, and no exposed ports.
+3. Clone the repo on the pod and install into the image's Python, keeping its torch: `pip install --break-system-packages -e ".[train]"`.
+4. In the SSH shell, pass the variables explicitly, since nothing is written to disk: `DATABRICKS_HOST`, `DATABRICKS_TOKEN`, `DRE_WORK_DIR` (the mounted volume) and `DRE_IMAGE` (the image tag).
+5. Launch long runs detached and follow the log: `nohup python -m dre.policy.run_comparison --export-run-id <id> > run.log 2>&1 &`, then `tail -f run.log`.
+6. Stop or remove the pod when it is idle.
 
 ## Layout
 

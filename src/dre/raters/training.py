@@ -14,21 +14,20 @@ import numpy as np
 
 from dre.data.download import ensure_file
 from dre.raters.config import BaseModelConfig, TrainingSettings
-from dre.settings import Settings
 
 SCORING_BATCH_SIZE = 64
 
 
-def base_model_path(settings: Settings, base_model: BaseModelConfig) -> Path:
-    return Path(settings.volume_path) / "models" / base_model.repo_id / base_model.revision
+def base_model_path(models_directory: Path, base_model: BaseModelConfig) -> Path:
+    return models_directory / base_model.repo_id / base_model.revision
 
 
-def ensure_base_model(settings: Settings, base_model: BaseModelConfig) -> Path:
-    """Download the pinned base model into the volume once; later runs reuse it.
+def ensure_base_model(models_directory: Path, base_model: BaseModelConfig) -> Path:
+    """Download the pinned base model into ``models_directory`` once; later runs reuse it.
 
     There is no reload: delete the folder by hand to fetch it again.
     """
-    destination = base_model_path(settings, base_model)
+    destination = base_model_path(models_directory, base_model)
 
     def fetch(staging: Path) -> None:
         from huggingface_hub import snapshot_download

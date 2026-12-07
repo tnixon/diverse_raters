@@ -4,30 +4,28 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import mlflow
 import pandas as pd
+from mlflow import MlflowClient
+from mlflow.data.pandas_dataset import from_pandas
 
-from dre.data import JIGSAW_SEARCH_SOURCES, RegisteredDataset
-from dre.data.registration import log_table_input
+from dre.data import JIGSAW_SEARCH_SOURCES
 from dre.policy.config import PolicyComparisonConfig
+from dre.policy.export import SOURCES_CONTEXT
 from dre.policy.generation import GenerationResult
 from dre.policy.trainer_check import TrainerCheck
-from dre.settings import Settings
 
-if TYPE_CHECKING:
-    from pyspark.sql import SparkSession
-
-SOURCES_CONTEXT = "search_sources"
 REWRITES_ARTIFACT = "rewrites.json"
+EXPORT_RUN_ID_TAG = "export_run_id"
 # Longest tag value Databricks accepts; a longer error would fail the run after all the GPU work.
 _MAX_TAG_LENGTH = 5000
 
 
 def log_comparison_inputs(
-    spark: SparkSession, settings: Settings, config: PolicyComparisonConfig, config_path: Path
+    config: PolicyComparisonConfig, config_path: Path, sources: pd.DataFrame, export_run_id: str
 ) -> None:
+    """Safe to repeat on a resumed run: the checkpoint key fixes every value logged here."""
     mlflow.log_params(
         {
             "sample_size": config.sample_size,
@@ -48,15 +46,28 @@ def log_comparison_inputs(
         }
     )
     mlflow.log_artifact(str(config_path))
-    log_table_input(
-        spark,
-        settings,
-        RegisteredDataset(settings.schemas.curated, JIGSAW_SEARCH_SOURCES, SOURCES_CONTEXT, ""),
+    # The export run holds the table's Delta version; this ties the sample to this run too.
+    mlflow.log_input(
+        from_pandas(sources, name=JIGSAW_SEARCH_SOURCES),
+        context=SOURCES_CONTEXT,
+        tags={EXPORT_RUN_ID_TAG: export_run_id},
+    )
+
+
+def log_machine(export_run_id: str, image: str, gpu: str, cpu_thread_cap: int) -> None:
+    """Record the input run and the machine; the dataset lineage is on the export run."""
+    mlflow.set_tags(
+        {
+            EXPORT_RUN_ID_TAG: export_run_id,
+            "image": image,
+            "gpu": gpu,
+            "cpu_thread_cap": str(cpu_thread_cap),
+        }
     )
 
 
 def log_candidate(name: str, generation: GenerationResult, check: TrainerCheck) -> None:
-    """Log a candidate's costs and trainer check as soon as they exist."""
+    """Log a candidate's costs and trainer check, read from its checkpoint at publication."""
     mlflow.log_metrics(
         {
             f"{name}.generation_seconds": generation.seconds,
@@ -78,3 +89,8 @@ def log_comparison_results(rows: pd.DataFrame, metrics: Mapping[str, Mapping[str
         }
     )
     mlflow.log_table(rows, REWRITES_ARTIFACT)
+
+
+def results_published(run_id: str) -> bool:
+    """Whether the run already has the rewrites: ``log_table`` would append them a second time."""
+    return any(item.path == REWRITES_ARTIFACT for item in MlflowClient().list_artifacts(run_id))

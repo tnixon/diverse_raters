@@ -76,10 +76,16 @@ def partition_dataset(settings: Settings) -> RegisteredDataset:
     )
 
 
-def log_table_input(spark: SparkSession, settings: Settings, dataset: RegisteredDataset) -> None:
-    """Log the table, pinned to its current Delta version, as a dataset input of the active run."""
+def log_table_input(
+    spark: SparkSession,
+    settings: Settings,
+    dataset: RegisteredDataset,
+    version: int | None = None,
+) -> None:
+    """Log the table as a dataset input of the active run, at ``version`` or else the latest."""
     table_name = settings.table_fqn(dataset.schema, dataset.table)
-    version = delta_version(spark, table_name)
+    if version is None:
+        version = delta_version(spark, table_name)
     mlflow.log_input(
         load_delta(table_name=table_name, version=str(version)),
         context=dataset.context,

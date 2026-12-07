@@ -1040,6 +1040,7 @@ dependencies = [
     { name = "huggingface-hub" },
     { name = "kagglehub" },
     { name = "mlflow" },
+    { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
@@ -1048,6 +1049,7 @@ dependencies = [
 [package.optional-dependencies]
 train = [
     { name = "accelerate" },
+    { name = "datasets" },
     { name = "peft" },
     { name = "sentencepiece" },
     { name = "torch" },
@@ -1068,10 +1070,12 @@ dev = [
 requires-dist = [
     { name = "accelerate", marker = "extra == 'train'" },
     { name = "databricks-sdk" },
+    { name = "datasets", marker = "extra == 'train'" },
     { name = "huggingface-hub" },
     { name = "kagglehub" },
     { name = "mlflow" },
     { name = "peft", marker = "extra == 'train'", specifier = ">=0.18" },
+    { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
