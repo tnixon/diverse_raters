@@ -4,30 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import mlflow
 import pandas as pd
 
-from dre.data import JIGSAW_SEARCH_SOURCES, RegisteredDataset
-from dre.data.registration import log_table_input
 from dre.policy.config import PolicyComparisonConfig
 from dre.policy.generation import GenerationResult
 from dre.policy.trainer_check import TrainerCheck
-from dre.settings import Settings
 
-if TYPE_CHECKING:
-    from pyspark.sql import SparkSession
-
-SOURCES_CONTEXT = "search_sources"
 REWRITES_ARTIFACT = "rewrites.json"
 # Longest tag value Databricks accepts; a longer error would fail the run after all the GPU work.
 _MAX_TAG_LENGTH = 5000
 
 
-def log_comparison_inputs(
-    spark: SparkSession, settings: Settings, config: PolicyComparisonConfig, config_path: Path
-) -> None:
+def log_comparison_inputs(config: PolicyComparisonConfig, config_path: Path) -> None:
     mlflow.log_params(
         {
             "sample_size": config.sample_size,
@@ -48,10 +38,17 @@ def log_comparison_inputs(
         }
     )
     mlflow.log_artifact(str(config_path))
-    log_table_input(
-        spark,
-        settings,
-        RegisteredDataset(settings.schemas.curated, JIGSAW_SEARCH_SOURCES, SOURCES_CONTEXT, ""),
+
+
+def log_machine(export_run_id: str, image: str, gpu: str, cpu_thread_cap: int) -> None:
+    """Record the input run and the machine; the dataset lineage is on the export run."""
+    mlflow.set_tags(
+        {
+            "export_run_id": export_run_id,
+            "image": image,
+            "gpu": gpu,
+            "cpu_thread_cap": str(cpu_thread_cap),
+        }
     )
 
 

@@ -51,7 +51,7 @@ if config.partitions is not None:
 from dre.raters.tables import collect_training_comments, collect_validation
 from dre.raters.training import ensure_base_model
 
-base_model_directory = ensure_base_model(settings, config.base_model)
+base_model_directory = ensure_base_model(Path(settings.volume_path) / "models", config.base_model)
 training_comments = collect_training_comments(spark, settings, config)
 validation = collect_validation(spark, settings)
 print(base_model_directory, len(training_comments), len(validation))

@@ -13,7 +13,11 @@ dependencies = [
     "kagglehub",
     "huggingface_hub",
     "scikit-learn",
+    "pyarrow",
 ]
+
+[project.scripts]
+dre-policy-comparison = "dre.policy.run_comparison:main"
 
 [project.optional-dependencies]
 # GPU work only. Databricks serverless GPU provides torch, so CI and local dev skip these.
@@ -25,6 +29,7 @@ train = [
     "sentencepiece",
     "trl>=1.19",
     "peft>=0.18",
+    "datasets",
 ]
 
 [dependency-groups]
