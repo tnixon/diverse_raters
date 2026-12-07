@@ -7,8 +7,11 @@ from pathlib import Path
 
 import mlflow
 import pandas as pd
+from mlflow import MlflowClient
 
+from dre.data import JIGSAW_SEARCH_SOURCES
 from dre.policy.config import PolicyComparisonConfig
+from dre.policy.export import SOURCES_ARTIFACT, SOURCES_CONTEXT
 from dre.policy.generation import GenerationResult
 from dre.policy.trainer_check import TrainerCheck
 
@@ -17,7 +20,10 @@ REWRITES_ARTIFACT = "rewrites.json"
 _MAX_TAG_LENGTH = 5000
 
 
-def log_comparison_inputs(config: PolicyComparisonConfig, config_path: Path) -> None:
+def log_comparison_inputs(
+    config: PolicyComparisonConfig, config_path: Path, sources: pd.DataFrame, export_run_id: str
+) -> None:
+    """Safe to repeat on a resumed run: the checkpoint key fixes every value logged here."""
     mlflow.log_params(
         {
             "sample_size": config.sample_size,
@@ -38,6 +44,11 @@ def log_comparison_inputs(config: PolicyComparisonConfig, config_path: Path) -> 
         }
     )
     mlflow.log_artifact(str(config_path))
+    # The export run holds the table's Delta version; this ties the sample to this run too.
+    sample = mlflow.data.from_pandas(
+        sources, source=f"runs:/{export_run_id}/{SOURCES_ARTIFACT}", name=JIGSAW_SEARCH_SOURCES
+    )
+    mlflow.log_input(sample, context=SOURCES_CONTEXT)
 
 
 def log_machine(export_run_id: str, image: str, gpu: str, cpu_thread_cap: int) -> None:
@@ -53,7 +64,7 @@ def log_machine(export_run_id: str, image: str, gpu: str, cpu_thread_cap: int) -
 
 
 def log_candidate(name: str, generation: GenerationResult, check: TrainerCheck) -> None:
-    """Log a candidate's costs and trainer check as soon as they exist."""
+    """Log a candidate's costs and trainer check, read from its checkpoint at publication."""
     mlflow.log_metrics(
         {
             f"{name}.generation_seconds": generation.seconds,
@@ -75,3 +86,8 @@ def log_comparison_results(rows: pd.DataFrame, metrics: Mapping[str, Mapping[str
         }
     )
     mlflow.log_table(rows, REWRITES_ARTIFACT)
+
+
+def results_published(run_id: str) -> bool:
+    """Whether the rewrites are already in the run: ``log_table`` would append them a second time."""
+    return any(item.path == REWRITES_ARTIFACT for item in MlflowClient().list_artifacts(run_id))

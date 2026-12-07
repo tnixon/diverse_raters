@@ -35,6 +35,7 @@ from dre.policy.tracking import (
     log_comparison_inputs,
     log_comparison_results,
     log_machine,
+    results_published,
 )
 from dre.raters.training import ensure_base_model
 from dre.remote.checkpoint import run_directory, run_key
@@ -143,13 +144,13 @@ def run(export_run_id: str) -> str:
         if existing_run_id
         else mlflow.start_run(run_name=STEP)
     ) as active:
-        if existing_run_id is None:
-            save_run_id(checkpoint_directory, active.info.run_id)
-            log_comparison_inputs(config, CONFIG_PATH)
+        save_run_id(checkpoint_directory, active.info.run_id)
+        log_comparison_inputs(config, CONFIG_PATH, sources, export_run_id)
         tag_run_with_commit(commit)
         log_machine(export_run_id, image, torch.cuda.get_device_name(0), thread_cap)
         _generate_missing(config, sources, directories, checkpoint_directory)
-        _log_results(config, sources, directories, checkpoint_directory, embedder_directory)
+        if not results_published(active.info.run_id):
+            _log_results(config, sources, directories, checkpoint_directory, embedder_directory)
         mark_complete(checkpoint_directory)
     print("git commit:", commit)
     print("run_id:", active.info.run_id)
